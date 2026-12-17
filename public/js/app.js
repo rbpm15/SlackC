@@ -1112,7 +1112,7 @@ document.addEventListener('DOMContentLoaded', () => {
     btnToggleRightPanel.addEventListener('click', (e) => {
       e.stopPropagation();
       appShell.classList.remove('sidebar-open');
-      if (window.innerWidth <= 992) {
+      if (window.innerWidth <= 580) {
         appShell.classList.toggle('right-panel-open');
       }
     });
@@ -1120,7 +1120,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (btnToggleChatbot) {
     btnToggleChatbot.addEventListener('click', () => {
-      if (window.innerWidth <= 992) {
+      if (window.innerWidth <= 580) {
         appShell.classList.remove('sidebar-open');
         appShell.classList.add('right-panel-open');
       }

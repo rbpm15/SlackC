@@ -170,39 +170,12 @@ input:checked + .n8n-slider:before {
   pointer-events: auto;
 }
 
-/* Tablet view (< 992px) */
+/* Ventana compacta / Tablet (< 992px): oculta canales en drawer, mantiene Chat + Calendario lado a lado */
 @media (max-width: 992px) {
-  .agenda-toggle-btn {
-    display: flex !important;
-  }
-  
-  .agenda-panel, .chatbot-panel {
-    position: fixed !important;
-    top: 0;
-    right: -100% !important;
-    bottom: 0;
-    width: var(--agenda-w) !important;
-    min-width: var(--agenda-w) !important;
-    height: 100vh !important;
-    height: 100dvh !important;
-    z-index: 100 !important;
-    transition: right 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
-    box-shadow: -4px 0 20px rgba(0, 0, 0, 0.25) !important;
-    border-left: 1px solid var(--agenda-border) !important;
+  :root {
+    --agenda-w: 270px;
   }
 
-  .agenda-close-btn {
-    display: inline-block !important;
-  }
-
-  .app-shell.right-panel-open .agenda-panel,
-  .app-shell.right-panel-open .chatbot-panel {
-    right: 0 !important;
-  }
-}
-
-/* Mobile view (< 768px) */
-@media (max-width: 768px) {
   .sidebar-toggle-btn {
     display: flex !important;
   }
@@ -226,15 +199,14 @@ input:checked + .n8n-slider:before {
     left: 0 !important;
   }
 
-  /* Liquid system spacing adjustments */
   .chat-topic,
   .member-count {
     display: none !important;
   }
-  
+
   .chat-area {
-    width: 100% !important;
     flex: 1 !important;
+    min-width: 0 !important;
   }
 
   .chat-header {
@@ -261,9 +233,40 @@ input:checked + .n8n-slider:before {
     padding: 6px 12px !important;
     gap: 8px !important;
   }
-  
+
   .system-message {
     padding: 6px 12px 6px 48px !important;
+  }
+}
+
+/* Pantalla muy angosta (< 580px): oculta también calendario en drawer derecho */
+@media (max-width: 580px) {
+  .agenda-toggle-btn {
+    display: flex !important;
+  }
+
+  .agenda-panel, .chatbot-panel {
+    position: fixed !important;
+    top: 0;
+    right: -100% !important;
+    bottom: 0;
+    width: min(300px, 88vw) !important;
+    min-width: 0 !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    z-index: 100 !important;
+    transition: right 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+    box-shadow: -4px 0 20px rgba(0, 0, 0, 0.25) !important;
+    border-left: 1px solid var(--agenda-border) !important;
+  }
+
+  .agenda-close-btn {
+    display: inline-block !important;
+  }
+
+  .app-shell.right-panel-open .agenda-panel,
+  .app-shell.right-panel-open .chatbot-panel {
+    right: 0 !important;
   }
 
   .name-modal-box {

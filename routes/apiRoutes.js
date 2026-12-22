@@ -663,12 +663,13 @@ router.delete('/events/:id', async (req, res) => {
   }
 });
 
-// POST /api/bot/chat (Chatbot Panel direct interaction)
+// POST /api/bot/chat (Chatbot Panel direct interaction + historial por usuario)
 router.post('/bot/chat', async (req, res) => {
   try {
-    const { texto, channelId } = req.body;
+    const { texto, channelId, username, conversationId } = req.body;
     if (!texto) return res.status(400).json({ ok: false, error: 'Texto requerido.' });
-    
+
+    const BotConversation = require('../models/BotConversation');
     const { chatConBot, resumirConversacion } = require('../services/agendaAI');
 
     // Detectar si pide resumen
@@ -693,11 +694,96 @@ router.post('/bot/chat', async (req, res) => {
       }
       respuesta = await chatConBot(texto, { mensajesRecientes });
     }
-    
-    res.json({ ok: true, respuesta });
+
+    // Guardar en historial del usuario si se indicó username
+    let savedConversation = null;
+    const cleanUser = (username || '').trim();
+    if (cleanUser) {
+      if (conversationId) {
+        savedConversation = await BotConversation.findOne({ _id: conversationId, username: cleanUser }).catch(() => null);
+      }
+      if (!savedConversation) {
+        savedConversation = new BotConversation({
+          username: cleanUser,
+          title: texto.trim().slice(0, 48) + (texto.trim().length > 48 ? '…' : ''),
+          messages: [],
+        });
+      }
+      savedConversation.messages.push({ role: 'user', text: texto, createdAt: new Date() });
+      savedConversation.messages.push({ role: 'bot', text: respuesta, createdAt: new Date() });
+      await savedConversation.save();
+    }
+
+    res.json({
+      ok: true,
+      respuesta,
+      conversationId: savedConversation ? savedConversation._id.toString() : null,
+      title: savedConversation ? savedConversation.title : null,
+    });
   } catch (err) {
     console.error('[API] POST /bot/chat:', err.message);
     res.status(500).json({ ok: false, error: 'Error interno del bot.' });
+  }
+});
+
+// GET /api/bot/conversations?username=... (lista historial de chats del usuario)
+router.get('/bot/conversations', async (req, res) => {
+  try {
+    const BotConversation = require('../models/BotConversation');
+    const username = (req.query.username || '').trim();
+    if (!username) return res.json({ ok: true, data: [] });
+
+    const convs = await BotConversation.find({ username })
+      .sort({ updatedAt: -1 })
+      .limit(50)
+      .lean();
+
+    const data = convs.map(c => ({
+      _id: c._id,
+      title: c.title,
+      messageCount: (c.messages || []).length,
+      createdAt: c.createdAt,
+      updatedAt: c.updatedAt,
+    }));
+
+    res.json({ ok: true, data });
+  } catch (err) {
+    console.error('[API] GET /bot/conversations:', err.message);
+    res.status(500).json({ ok: false, error: 'Error obteniendo historial.' });
+  }
+});
+
+// GET /api/bot/conversations/:id?username=... (detalle de una conversación pasada)
+router.get('/bot/conversations/:id', async (req, res) => {
+  try {
+    const BotConversation = require('../models/BotConversation');
+    const username = (req.query.username || '').trim();
+    const query = { _id: req.params.id };
+    if (username) query.username = username;
+
+    const conv = await BotConversation.findOne(query).lean();
+    if (!conv) return res.status(404).json({ ok: false, error: 'Conversación no encontrada.' });
+
+    res.json({ ok: true, data: conv });
+  } catch (err) {
+    console.error('[API] GET /bot/conversations/:id:', err.message);
+    res.status(500).json({ ok: false, error: 'Error cargando conversación.' });
+  }
+});
+
+// DELETE /api/bot/conversations/:id?username=... (eliminar una conversación del historial)
+router.delete('/bot/conversations/:id', async (req, res) => {
+  try {
+    const BotConversation = require('../models/BotConversation');
+    const username = (req.query.username || '').trim();
+    const query = { _id: req.params.id };
+    if (username) query.username = username;
+
+    await BotConversation.findOneAndDelete(query);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[API] DELETE /bot/conversations/:id:', err.message);
+    res.status(500).json({ ok: false, error: 'Error eliminando conversación.' });
   }
 });
 

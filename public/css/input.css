@@ -292,3 +292,30 @@
   background-color: rgba(37, 99, 235, 0.04) !important;
 }
 
+/* Drag and drop en toda el área del chat */
+.chat-area {
+  position: relative;
+}
+.chat-area.drag-over-chat::after {
+  content: '📎 Suelta el archivo aquí para adjuntarlo';
+  position: absolute;
+  inset: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(37, 99, 235, 0.12);
+  border: 2.5px dashed #2563EB;
+  border-radius: 12px;
+  color: #1D4ED8;
+  font-size: 16px;
+  font-weight: 700;
+  pointer-events: none;
+  z-index: 50;
+  backdrop-filter: blur(2px);
+}
+.theme-dark .chat-area.drag-over-chat::after {
+  background: rgba(59, 130, 246, 0.2);
+  color: #93C5FD;
+  border-color: #60A5FA;
+}
+

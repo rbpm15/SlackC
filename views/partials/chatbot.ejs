@@ -1,12 +1,26 @@
 <!-- ── CHATBOT PANEL ─────────────────────────────────────── -->
 <aside class="chatbot-panel" id="chatbotPanel" style="display:none">
   <div class="chatbot-header">
+    <div class="chatbot-header-actions">
+      <button class="chatbot-hdr-btn" id="btnChatbotHistoryList" title="Historial de conversaciones">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+        <span>Historial</span>
+      </button>
+      <button class="chatbot-hdr-btn" id="btnChatbotNewChat" title="Nueva conversación">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+        <span>Nuevo</span>
+      </button>
+    </div>
     <button class="chatbot-close-btn" id="btnCloseChatbot">
       <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M13 1L1 13M1 1L13 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
   </div>
   
   <div class="chatbot-body">
+    <div id="chatbotSessionsPanel" class="chatbot-sessions-panel" style="display:none">
+      <div class="chatbot-sessions-title">Tus conversaciones anteriores</div>
+      <div id="chatbotSessionsList" class="chatbot-sessions-list"></div>
+    </div>
     <div id="chatbotIntro" class="chatbot-intro-modern">
       <div class="chatbot-icon-wrap">
         <svg class="chatbot-logo-modern" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">

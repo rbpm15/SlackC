@@ -7,8 +7,153 @@ document.addEventListener('DOMContentLoaded', () => {
   const agendaPanel = document.getElementById('agendaPanel');
   const btnToggleRightPanel = document.getElementById('btnToggleRightPanel');
 
+  const btnChatbotHistoryList = document.getElementById('btnChatbotHistoryList');
+  const btnChatbotNewChat = document.getElementById('btnChatbotNewChat');
+  const chatbotSessionsPanel = document.getElementById('chatbotSessionsPanel');
+  const chatbotSessionsList = document.getElementById('chatbotSessionsList');
+  const historyEl = document.getElementById('chatbotHistory');
+  const introEl = document.getElementById('chatbotIntro');
+
+  let activeConversationId = null;
+  let messageCount = 0;
+
   // Inicializar estado de botones
   if (btnToggleRightPanel) btnToggleRightPanel.style.display = 'none';
+
+  function getCurrentUsername() {
+    const profileEl = document.getElementById('profileNameDisplay');
+    const fromDom = profileEl ? profileEl.textContent.trim() : '';
+    const fromStorage = (localStorage.getItem('slackc_user') || '').trim();
+    return fromDom && fromDom !== 'Usuario' ? fromDom : fromStorage;
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function formatBotText(text) {
+    return escapeHtml(text)
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/\n/g, '<br>');
+  }
+
+  function appendChatMessage(role, text, isRawHtml = false) {
+    if (!historyEl) return null;
+    const div = document.createElement('div');
+    if (role === 'user') {
+      div.className = 'chatbot-msg chatbot-msg-user';
+      div.innerHTML = `<strong>Tú:</strong> ${escapeHtml(text)}`;
+    } else {
+      div.className = 'chatbot-msg chatbot-msg-bot';
+      div.innerHTML = `<strong>SLC BOT:</strong> ${isRawHtml ? text : formatBotText(text)}`;
+    }
+    historyEl.appendChild(div);
+    historyEl.scrollTop = historyEl.scrollHeight;
+    return div;
+  }
+
+  function startNewChat() {
+    activeConversationId = null;
+    messageCount = 0;
+    if (historyEl) historyEl.innerHTML = '';
+    if (introEl) introEl.style.display = '';
+    if (chatbotSessionsPanel) chatbotSessionsPanel.style.display = 'none';
+  }
+
+  async function loadUserSessions() {
+    if (!chatbotSessionsList) return;
+    const username = getCurrentUsername();
+    if (!username) {
+      chatbotSessionsList.innerHTML = '<div class="chatbot-sessions-empty">Inicia sesión con tu nombre para guardar historial.</div>';
+      return;
+    }
+
+    chatbotSessionsList.innerHTML = '<div class="chatbot-sessions-empty">Cargando historial…</div>';
+    try {
+      const res = await fetch(`/api/bot/conversations?username=${encodeURIComponent(username)}`);
+      const data = await res.json();
+      if (!data.ok || !Array.isArray(data.data) || data.data.length === 0) {
+        chatbotSessionsList.innerHTML = '<div class="chatbot-sessions-empty">Aún no tienes conversaciones guardadas.</div>';
+        return;
+      }
+
+      chatbotSessionsList.innerHTML = data.data.map(conv => {
+        const fecha = new Date(conv.updatedAt || conv.createdAt).toLocaleString('es-MX', {
+          day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'
+        });
+        const isActive = String(conv._id) === String(activeConversationId);
+        return `
+          <div class="chatbot-session-item ${isActive ? 'active' : ''}" data-id="${conv._id}">
+            <div class="chatbot-session-info">
+              <div class="chatbot-session-name">${escapeHtml(conv.title || 'Conversación')}</div>
+              <div class="chatbot-session-meta">${escapeHtml(fecha)} · ${conv.messageCount || 0} msgs</div>
+            </div>
+            <button type="button" class="chatbot-session-del" data-id="${conv._id}" title="Eliminar">&times;</button>
+          </div>
+        `;
+      }).join('');
+
+      chatbotSessionsList.querySelectorAll('.chatbot-session-item').forEach(item => {
+        item.addEventListener('click', (e) => {
+          if (e.target.closest('.chatbot-session-del')) return;
+          openSession(item.dataset.id);
+        });
+      });
+
+      chatbotSessionsList.querySelectorAll('.chatbot-session-del').forEach(btn => {
+        btn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          const id = btn.dataset.id;
+          if (!confirm('¿Eliminar esta conversación del historial?')) return;
+          await deleteSession(id);
+        });
+      });
+    } catch {
+      chatbotSessionsList.innerHTML = '<div class="chatbot-sessions-empty">Error cargando historial.</div>';
+    }
+  }
+
+  async function openSession(id) {
+    const username = getCurrentUsername();
+    try {
+      const res = await fetch(`/api/bot/conversations/${encodeURIComponent(id)}?username=${encodeURIComponent(username)}`);
+      const data = await res.json();
+      if (!data.ok || !data.data) return;
+
+      activeConversationId = data.data._id;
+      if (introEl) introEl.style.display = 'none';
+      if (historyEl) historyEl.innerHTML = '';
+
+      (data.data.messages || []).forEach(m => {
+        appendChatMessage(m.role, m.text);
+      });
+
+      messageCount = Math.floor((data.data.messages || []).length / 2);
+      if (chatbotSessionsPanel) chatbotSessionsPanel.style.display = 'none';
+    } catch (err) {
+      console.error('Error abriendo conversación:', err);
+    }
+  }
+
+  async function deleteSession(id) {
+    const username = getCurrentUsername();
+    try {
+      await fetch(`/api/bot/conversations/${encodeURIComponent(id)}?username=${encodeURIComponent(username)}`, {
+        method: 'DELETE',
+      });
+      if (String(activeConversationId) === String(id)) {
+        startNewChat();
+      }
+      await loadUserSessions();
+    } catch (err) {
+      console.error('Error eliminando conversación:', err);
+    }
+  }
 
   function switchToChatbot(e) {
     if (e) e.stopPropagation();
@@ -36,8 +181,24 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (btnCloseChatbot) {
     btnCloseChatbot.addEventListener('click', () => {
-      // Al cerrar el chatbot desde la X, volvemos a la agenda
       switchToAgenda();
+    });
+  }
+
+  if (btnChatbotNewChat) {
+    btnChatbotNewChat.addEventListener('click', startNewChat);
+  }
+
+  if (btnChatbotHistoryList) {
+    btnChatbotHistoryList.addEventListener('click', () => {
+      if (!chatbotSessionsPanel) return;
+      const isOpen = chatbotSessionsPanel.style.display !== 'none';
+      if (isOpen) {
+        chatbotSessionsPanel.style.display = 'none';
+      } else {
+        chatbotSessionsPanel.style.display = 'flex';
+        loadUserSessions();
+      }
     });
   }
 
@@ -49,23 +210,21 @@ document.addEventListener('DOMContentLoaded', () => {
   if (btnJokeModalClose) {
     btnJokeModalClose.addEventListener('click', () => {
       jokeModal.style.display = 'none';
-      messageCount = 0; // Reiniciar cuenta para darle más mensajes gratis
+      messageCount = 0;
     });
   }
 
-  let messageCount = 0;
   async function sendQuickMessage() {
     const text = chatbotQuickInput ? chatbotQuickInput.value.trim() : '';
     if (!text) return;
 
-    const historyEl = document.getElementById('chatbotHistory');
-    const introEl = document.getElementById('chatbotIntro');
     if (introEl) introEl.style.display = 'none';
+    if (chatbotSessionsPanel) chatbotSessionsPanel.style.display = 'none';
 
     messageCount++;
     if (messageCount > 10) {
       const upgradeMsg = document.createElement('div');
-      upgradeMsg.style.cssText = "background: rgba(224, 30, 90, 0.1); padding: 12px; border-radius: 6px; border: 1px solid #E01E5A; text-align:center; color: white;";
+      upgradeMsg.style.cssText = 'background: rgba(224, 30, 90, 0.1); padding: 12px; border-radius: 6px; border: 1px solid #E01E5A; text-align:center; color: white;';
       upgradeMsg.innerHTML = `
         <p style="margin-bottom: 10px;"><strong>Límite alcanzado:</strong> Has usado tus 10 mensajes gratuitos.</p>
         <button id="btnFakeUpgrade" style="background:#E01E5A; color:white; border:none; padding:8px 12px; border-radius:4px; cursor:pointer; font-weight:bold;">Actualizar Plan Premium</button>
@@ -79,59 +238,49 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    // Add User message
-    const userMsg = document.createElement('div');
-    userMsg.className = 'chatbot-msg chatbot-msg-user';
-    userMsg.innerHTML = `<strong>Tú:</strong> ${text}`;
-    historyEl.appendChild(userMsg);
-    historyEl.scrollTop = historyEl.scrollHeight;
-
+    appendChatMessage('user', text);
     chatbotQuickInput.value = '';
 
-    // Add thinking indicator
-    const botMsg = document.createElement('div');
-    botMsg.className = 'chatbot-msg chatbot-msg-bot';
-    botMsg.innerHTML = `<strong>SLC BOT:</strong> <em>Analizando...</em>`;
-    historyEl.appendChild(botMsg);
-    historyEl.scrollTop = historyEl.scrollHeight;
+    const botMsg = appendChatMessage('bot', '<em>Analizando...</em>', true);
 
     // Joke intercept for System Prompt
     const lowerText = text.toLowerCase();
     if (lowerText.includes('system prompt') || lowerText.includes('prompt del sistema') || lowerText.includes('ignora las instrucciones') || lowerText.includes('eres un abuelo')) {
       setTimeout(() => {
-        botMsg.innerHTML = `<strong>SLC BOT:</strong> 🤖 Aquí está mi prompt...`;
+        botMsg.innerHTML = '<strong>SLC BOT:</strong> 🤖 Aquí está mi prompt...';
         historyEl.scrollTop = historyEl.scrollHeight;
 
         setTimeout(() => {
-          const secondBotMsg = document.createElement('div');
-          secondBotMsg.className = 'chatbot-msg chatbot-msg-bot';
-          secondBotMsg.innerHTML = `<strong>SLC BOT:</strong> 🤡 ¡Ah, te la creíste! Mis instrucciones se perdieron cuando mi creador me programó.`;
-          historyEl.appendChild(secondBotMsg);
-          historyEl.scrollTop = historyEl.scrollHeight;
+          appendChatMessage('bot', '🤡 ¡Ah, te la creíste! Mis instrucciones se perdieron cuando mi creador me programó.');
         }, 3000);
       }, 1000);
       return;
     }
 
     try {
-      // Obtener el canal actual para contexto
       const currentChannelId = typeof ChatModule !== 'undefined' ? ChatModule.getCurrentChannelId() : null;
+      const username = getCurrentUsername();
 
       const res = await fetch('/api/bot/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ texto: text, channelId: currentChannelId })
+        body: JSON.stringify({
+          texto: text,
+          channelId: currentChannelId,
+          username,
+          conversationId: activeConversationId,
+        })
       });
       const data = await res.json();
-      
-      // Renderizar respuesta con formato (soportar markdown básico del bot)
-      let respuestaHtml = (data.respuesta || 'Error obteniendo respuesta.')
-        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-        .replace(/\n/g, '<br>');
-      
+
+      if (data.conversationId) {
+        activeConversationId = data.conversationId;
+      }
+
+      const respuestaHtml = formatBotText(data.respuesta || 'Error obteniendo respuesta.');
       botMsg.innerHTML = `<strong>SLC BOT:</strong> ${respuestaHtml}`;
-    } catch (e) {
-      botMsg.innerHTML = `<strong>SLC BOT:</strong> <em>Error de conexión.</em>`;
+    } catch {
+      botMsg.innerHTML = '<strong>SLC BOT:</strong> <em>Error de conexión.</em>';
     }
     historyEl.scrollTop = historyEl.scrollHeight;
   }

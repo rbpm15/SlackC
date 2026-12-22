@@ -347,31 +347,54 @@ window.addEventListener('paste', (e) => {
   }
 });
 
-// Soporte Drag and Drop
-const inputAreaEl = document.querySelector('.input-area');
-if (inputAreaEl) {
-  ['dragenter', 'dragover'].forEach(eventName => {
-    inputAreaEl.addEventListener(eventName, (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      inputAreaEl.classList.add('drag-over');
-    }, false);
-  });
+// Soporte Drag and Drop en toda el área del chat del canal (#chatArea)
+const chatAreaDropEl = document.getElementById('chatArea') || document.querySelector('.input-area');
+if (chatAreaDropEl) {
+  let dragDepth = 0;
 
-  ['dragleave', 'drop'].forEach(eventName => {
-    inputAreaEl.addEventListener(eventName, (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      inputAreaEl.classList.remove('drag-over');
-    }, false);
-  });
+  const isFileDrag = (e) => {
+    const types = e.dataTransfer?.types;
+    if (!types) return false;
+    return Array.from(types).includes('Files');
+  };
 
-  inputAreaEl.addEventListener('drop', (e) => {
+  chatAreaDropEl.addEventListener('dragenter', (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragDepth++;
+    chatAreaDropEl.classList.add('drag-over-chat');
+  }, false);
+
+  chatAreaDropEl.addEventListener('dragover', (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    chatAreaDropEl.classList.add('drag-over-chat');
+  }, false);
+
+  chatAreaDropEl.addEventListener('dragleave', (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) {
+      chatAreaDropEl.classList.remove('drag-over-chat');
+    }
+  }, false);
+
+  chatAreaDropEl.addEventListener('drop', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragDepth = 0;
+    chatAreaDropEl.classList.remove('drag-over-chat');
     const files = e.dataTransfer?.files;
     if (files && files[0]) {
       procesarArchivoAdjunto(files[0]);
+      const inputEl = document.getElementById('messageInput');
+      if (inputEl) inputEl.focus();
     }
-  });
+  }, false);
 }
 
 function cancelarArchivoAdjunto() {

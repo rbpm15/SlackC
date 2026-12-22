@@ -147,6 +147,10 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
         Directorio de Usuarios
       </button>
+      <button id="adminTabChannels" class="sa-tab">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="9" x2="20" y2="9"></line><line x1="4" y1="15" x2="20" y2="15"></line><line x1="10" y1="3" x2="8" y2="21"></line><line x1="16" y1="3" x2="14" y2="21"></line></svg>
+        Gestión de Canales
+      </button>
       <button id="adminTabMessages" class="sa-tab">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
         Auditoría de Mensajes
@@ -164,10 +168,58 @@
                 <th>Dispositivo (User-Agent)</th>
                 <th>Última Conexión</th>
                 <th>Estado</th>
-                <th>Acción</th>
+                <th>Acciones</th>
               </tr>
             </thead>
             <tbody id="adminUsersTableBody">
+              <!-- Cargado por JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Channels Panel -->
+      <div id="adminPanelChannels" class="sa-panel" style="display: none;">
+        <!-- Editor de canal -->
+        <div id="adminChannelEditor" class="sa-channel-editor" style="display: none;">
+          <div class="sa-editor-header">
+            <strong id="adminEditChannelTitle">Editar Canal</strong>
+            <button type="button" id="adminEditChannelCancel" class="sa-action-btn">Cancelar</button>
+          </div>
+          <div class="sa-editor-grid">
+            <div>
+              <label class="sa-label">Nombre del canal</label>
+              <input type="text" id="adminEditChannelName" class="sa-input" placeholder="ej. general">
+            </div>
+            <div>
+              <label class="sa-label">Descripción</label>
+              <input type="text" id="adminEditChannelDesc" class="sa-input" placeholder="Descripción del canal">
+            </div>
+          </div>
+          <label class="sa-checkbox-row">
+            <input type="checkbox" id="adminEditChannelPublic">
+            <span><strong>Canal común para todos</strong> (visible y accesible para todos los usuarios)</span>
+          </label>
+          <div id="adminEditChannelMembersWrap" class="sa-members-wrap" style="display: none;">
+            <label class="sa-label">Miembros con acceso (canal privado):</label>
+            <div id="adminEditChannelMembersList" class="sa-members-list"></div>
+          </div>
+          <div class="sa-editor-actions">
+            <button type="button" id="adminEditChannelSave" class="sa-btn-primary" style="padding: 8px 20px;">Guardar cambios</button>
+          </div>
+        </div>
+
+        <div class="sa-table-wrapper">
+          <table class="sa-table">
+            <thead>
+              <tr>
+                <th>Canal</th>
+                <th>Descripción</th>
+                <th>Acceso</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="adminChannelsTableBody">
               <!-- Cargado por JS -->
             </tbody>
           </table>

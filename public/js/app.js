@@ -905,6 +905,43 @@ socket.on('mensaje_eliminado', (data) => {
   }
 });
 
+// Canales actualizados o eliminados por admin
+socket.on('canales_actualizados', async (data) => {
+  try {
+    const res = await fetch(`/api/channels?user=${encodeURIComponent(myName || '')}`);
+    const json = await res.json();
+    if (json.ok && Array.isArray(json.data)) {
+      ChatModule.renderizarCanales(json.data);
+      if (window.OfflineDB) OfflineDB.saveChannels(json.data).catch(() => {});
+
+      const currentId = ChatModule.getCurrentChannelId();
+      const stillExists = json.data.some(c => String(c._id) === String(currentId));
+      if (!stillExists && json.data.length > 0) {
+        const general = json.data.find(c => c.name === 'general') || json.data[0];
+        ChatModule.seleccionarCanal(general);
+      } else if (data && data.channel && String(data.channel._id) === String(currentId)) {
+        const titleEl = document.getElementById('chatChannelName');
+        const topicEl = document.getElementById('chatTopic');
+        if (titleEl) titleEl.textContent = data.channel.name;
+        if (topicEl && data.channel.description) topicEl.textContent = data.channel.description;
+      }
+    }
+  } catch (err) {
+    console.error('Error refrescando canales:', err);
+  }
+});
+
+// Usuario eliminado por admin
+socket.on('usuario_eliminado', (data) => {
+  if (data && data.username === myName) {
+    alert('Tu usuario ha sido eliminado por el administrador.');
+    localStorage.removeItem('slackc_user');
+    location.reload();
+  } else if (typeof cargarDirectorioUsuarios === 'function') {
+    cargarDirectorioUsuarios();
+  }
+});
+
 // Typing indicator
 socket.on('escribiendo', (data) => {
   if (data.socketId === mySocketId) return;

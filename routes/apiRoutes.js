@@ -705,6 +705,11 @@ router.post('/bot/chat', async (req, res) => {
 //  ADMINISTRACIÓN
 // ══════════════════════════════════════════════════════════════
 
+// Helper de autorización Superadmin
+function isSuperadmin(req) {
+  return req.headers['authorization'] === 'Bearer superadmin_token_123';
+}
+
 // Admin Login
 router.post('/admin/login', (req, res) => {
   const { username, password } = req.body;
@@ -717,7 +722,7 @@ router.post('/admin/login', (req, res) => {
 
 // Admin Get Users
 router.get('/admin/users', async (req, res) => {
-  if (req.headers['authorization'] !== 'Bearer superadmin_token_123') {
+  if (!isSuperadmin(req)) {
     return res.status(403).json({ ok: false, error: 'No autorizado' });
   }
   try {
@@ -730,7 +735,7 @@ router.get('/admin/users', async (req, res) => {
 
 // Admin Toggle Disable User
 router.post('/admin/users/:username/toggle', async (req, res) => {
-  if (req.headers['authorization'] !== 'Bearer superadmin_token_123') {
+  if (!isSuperadmin(req)) {
     return res.status(403).json({ ok: false, error: 'No autorizado' });
   }
   try {
@@ -740,6 +745,127 @@ router.post('/admin/users/:username/toggle', async (req, res) => {
     user.isDisabled = !user.isDisabled;
     await user.save();
     res.json({ ok: true, isDisabled: user.isDisabled });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// Admin Delete User
+router.delete('/admin/users/:username', async (req, res) => {
+  if (!isSuperadmin(req)) {
+    return res.status(403).json({ ok: false, error: 'No autorizado' });
+  }
+  try {
+    const username = decodeURIComponent(req.params.username).trim();
+    const deleted = await User.findOneAndDelete({ username });
+    if (!deleted) {
+      return res.status(404).json({ ok: false, error: 'Usuario no encontrado' });
+    }
+
+    // Limpiar referencias en canales grupales y eliminar sus DMs
+    await Channel.updateMany({ isDirectMessage: false }, { $pull: { users: username } });
+    await Channel.deleteMany({ isDirectMessage: true, users: username });
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('usuario_eliminado', { username });
+      io.emit('canales_actualizados', {});
+    }
+
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// Admin Get Channels
+router.get('/admin/channels', async (req, res) => {
+  if (!isSuperadmin(req)) {
+    return res.status(403).json({ ok: false, error: 'No autorizado' });
+  }
+  try {
+    const channels = await Channel.find({ isDirectMessage: false })
+      .sort({ createdAt: 1 })
+      .lean();
+    res.json({ ok: true, data: channels });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// Admin Update Channel (nombre, descripción, común de todos o privado con miembros)
+router.put('/admin/channels/:id', async (req, res) => {
+  if (!isSuperadmin(req)) {
+    return res.status(403).json({ ok: false, error: 'No autorizado' });
+  }
+  try {
+    const channel = await Channel.findById(req.params.id);
+    if (!channel) return res.status(404).json({ ok: false, error: 'Canal no encontrado' });
+
+    const { name, description, isPublic, users, owner } = req.body;
+
+    if (typeof name === 'string' && name.trim()) {
+      const cleanName = name.toLowerCase().trim().replace(/\s+/g, '-').slice(0, 30);
+      channel.name = cleanName;
+    }
+    if (typeof description === 'string') {
+      channel.description = description.trim();
+    }
+
+    if (isPublic === true) {
+      // Canal común para todos
+      channel.users = [];
+      channel.owner = null;
+    } else if (isPublic === false) {
+      const cleanUsers = Array.isArray(users)
+        ? [...new Set(users.map(u => String(u).trim()).filter(Boolean))]
+        : (channel.users || []);
+      channel.users = cleanUsers;
+      if (owner !== undefined) {
+        channel.owner = owner ? String(owner).trim() : null;
+      } else if (!channel.owner && cleanUsers.length > 0) {
+        channel.owner = cleanUsers[0];
+      }
+    }
+
+    await channel.save();
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('canales_actualizados', { channelId: channel._id.toString(), channel });
+    }
+
+    res.json({ ok: true, data: channel });
+  } catch (err) {
+    if (err.code === 11000) {
+      return res.status(409).json({ ok: false, error: 'Ya existe otro canal con ese nombre.' });
+    }
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// Admin Delete Channel
+router.delete('/admin/channels/:id', async (req, res) => {
+  if (!isSuperadmin(req)) {
+    return res.status(403).json({ ok: false, error: 'No autorizado' });
+  }
+  try {
+    const channel = await Channel.findById(req.params.id);
+    if (!channel) return res.status(404).json({ ok: false, error: 'Canal no encontrado' });
+
+    if (channel.name === 'general') {
+      return res.status(400).json({ ok: false, error: 'No se puede eliminar el canal #general.' });
+    }
+
+    await Message.deleteMany({ channelId: channel._id });
+    await Channel.findByIdAndDelete(channel._id);
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('canales_actualizados', { deletedChannelId: channel._id.toString() });
+    }
+
+    res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
   }

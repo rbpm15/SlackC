@@ -19,6 +19,13 @@
     <span class="integration-status-text" id="integrationStatusText">IA Local activa</span>
   </div>
 
+  <!-- Filtros rápidos de agenda -->
+  <div class="agenda-filters" id="agendaFilters">
+    <button type="button" class="agenda-filter-btn active" data-filter="todos" onclick="AgendaModule.filtrarEventos('todos')">Todos</button>
+    <button type="button" class="agenda-filter-btn" data-filter="pendiente" onclick="AgendaModule.filtrarEventos('pendiente')">Pendientes</button>
+    <button type="button" class="agenda-filter-btn" data-filter="completado" onclick="AgendaModule.filtrarEventos('completado')">Hechos</button>
+  </div>
+
   <!-- Events list -->
   <div class="agenda-body" id="agendaBody">
     <div class="agenda-empty" id="agendaEmpty">

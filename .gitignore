@@ -34,3 +34,5 @@ config/credentials.json
 
 # Aplicacion Escritorio
 desktop/
+
+n8n_workflows/

@@ -70,6 +70,20 @@ const EventSchema = new mongoose.Schema(
     personalized_message: { type: String, default: '' },
     gcalEventId: { type: String, default: '' },
 
+    // ══════════════════════════════════════════════════════════════
+    // ESTADO Y SEGUIMIENTO
+    // ══════════════════════════════════════════════════════════════
+    estado: {
+      type: String,
+      enum: ['pendiente', 'en_proceso', 'completado', 'reprogramado'],
+      default: 'pendiente',
+    },
+    notasSeguimiento: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+
   },
   {
     timestamps: true,

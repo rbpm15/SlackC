@@ -97,6 +97,36 @@
 </div>
 
 <!-- ═══════════════════════════════════════════════════════════
+   MODAL SEGUIMIENTO DE EVENTO
+═══════════════════════════════════════════════════════════ -->
+<div class="name-modal-overlay" id="eventFollowupModal" style="display: none; z-index: 2100;">
+  <div class="clean-modal-box anim-fade-up">
+    <h2 class="clean-modal-title">Seguimiento del Evento</h2>
+    <p class="clean-modal-desc" id="followupEventTitle" style="font-weight: 600; color: var(--text-main); margin-bottom: 12px;"></p>
+
+    <div class="clean-input-group">
+      <label for="followupStatus">Estado</label>
+      <select id="followupStatus" class="clean-modal-input-line">
+        <option value="pendiente">⏳ Pendiente</option>
+        <option value="en_proceso">🔄 En proceso</option>
+        <option value="completado">✅ Completado</option>
+        <option value="reprogramado">📆 Reprogramado</option>
+      </select>
+    </div>
+
+    <div class="clean-input-group">
+      <label for="followupNotes">Notas de seguimiento / resultado</label>
+      <textarea id="followupNotes" rows="3" placeholder="Ej. Se llamó al socio, prometió pasar a pagar el viernes..." class="clean-modal-input-line" style="resize: vertical; font-family: inherit;"></textarea>
+    </div>
+
+    <div class="clean-modal-actions">
+      <button type="button" onclick="AgendaModule.cerrarModalSeguimiento()" class="clean-modal-btn-cancel">Cancelar</button>
+      <button type="button" onclick="AgendaModule.guardarSeguimiento()" class="clean-modal-btn-submit">GUARDAR</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
    MODAL ADMIN LOGIN
 ═══════════════════════════════════════════════════════════ -->
 <div class="name-modal-overlay" id="adminLoginModal" style="display: none;">

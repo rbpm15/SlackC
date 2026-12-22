@@ -339,8 +339,19 @@ function insertarTarjetaOrdenada(card, timestamp) {
   }
 }
 
+const ESTADO_LABELS = {
+  pendiente:    '⏳ Pendiente',
+  en_proceso:   '🔄 En proceso',
+  completado:   '✅ Completado',
+  reprogramado: '📆 Reprogramado',
+};
+
 function renderizarEvento(evento, animado = true) {
   const evId = `ev-${evento.id}`;
+  const isGcal = String(evento.id).startsWith('gcal-') || evento.fuente === 'gcal';
+  const estado = evento.estado || 'pendiente';
+  const notas = (evento.notasSeguimiento || '').trim();
+
   const horaCreado = new Date(evento.createdAt || Date.now()).toLocaleTimeString('es-MX', {
     hour: '2-digit', minute: '2-digit',
   });
@@ -365,6 +376,14 @@ function renderizarEvento(evento, animado = true) {
     fuenteHtml = `<span class="event-tag src-local">🤖 IA</span>`;
   }
 
+  const notasHtml = notas
+    ? `<div class="event-followup-notes">📝 ${escapeHtml(notas)}</div>`
+    : '';
+
+  const followupBtnHtml = !isGcal && !String(evento.id).startsWith('local_')
+    ? `<button type="button" class="event-followup-btn" onclick="AgendaModule.abrirModalSeguimiento('${evento.id}')" title="Actualizar estado y notas">Seguimiento</button>`
+    : '';
+
   const cardHtml = `
     <div class="event-card-header">
       <span class="event-card-title">${escapeHtml(evento.titulo)}</span>
@@ -375,21 +394,34 @@ function renderizarEvento(evento, animado = true) {
     <div class="event-card-tags">
       <span class="event-tag day-tag">📅 ${escapeHtml(evento.dia)}</span>
       <span class="event-tag time-tag">🕐 ${escapeHtml(evento.hora)}</span>
+      <span class="event-tag status-${escapeHtml(estado)}">${ESTADO_LABELS[estado] || ESTADO_LABELS.pendiente}</span>
       ${autorHtml}
       ${fuenteHtml}
     </div>
-    <div class="event-card-footer">Actualizado a las ${horaCreado}</div>
+    ${notasHtml}
+    <div class="event-card-footer-row">
+      <span class="event-card-footer" style="margin:0;">Actualizado a las ${horaCreado}</span>
+      ${followupBtnHtml}
+    </div>
   `;
 
   const timestamp = obtenerTimestampEvento(evento);
+  const filtroActivo = AgendaModule.currentFilter || 'todos';
+  const visiblePorFiltro =
+    filtroActivo === 'todos' ||
+    (filtroActivo === 'pendiente' && estado !== 'completado') ||
+    (filtroActivo === 'completado' && estado === 'completado');
 
   let card = document.getElementById(evId);
   if (card) {
-    // Actualizar tarjeta existente y recolocar en orden
+    // Actualizar tarjeta existente, clases y recolocar en orden
+    card.className = `event-card estado-${estado}`;
+    card.style.display = visiblePorFiltro ? '' : 'none';
     card.innerHTML = cardHtml;
     card.dataset.diaNum = (evento.diaNum !== undefined && evento.diaNum !== null) ? evento.diaNum : '';
     card.dataset.mes = (evento.mes !== undefined && evento.mes !== null) ? evento.mes : '';
     card.dataset.anio = (evento.anio !== undefined && evento.anio !== null) ? evento.anio : '';
+    card.dataset.estado = estado;
     insertarTarjetaOrdenada(card, timestamp);
     if (animado) {
       card.classList.add('flash-new');
@@ -400,10 +432,12 @@ function renderizarEvento(evento, animado = true) {
 
   card = document.createElement('div');
   card.id        = evId;
-  card.className = 'event-card' + (animado ? ' anim-slide-right' : '');
+  card.className = `event-card estado-${estado}` + (animado ? ' anim-slide-right' : '');
+  card.style.display = visiblePorFiltro ? '' : 'none';
   card.dataset.diaNum = (evento.diaNum !== undefined && evento.diaNum !== null) ? evento.diaNum : '';
   card.dataset.mes = (evento.mes !== undefined && evento.mes !== null) ? evento.mes : '';
   card.dataset.anio = (evento.anio !== undefined && evento.anio !== null) ? evento.anio : '';
+  card.dataset.estado = estado;
   card.innerHTML = cardHtml;
 
   insertarTarjetaOrdenada(card, timestamp);
@@ -556,6 +590,8 @@ const AgendaModule = {
       hora:      ev.hora,
       autor:     ev.autor || '',
       fuente:    ev.fuente || 'local',
+      estado:    ev.estado || 'pendiente',
+      notasSeguimiento: ev.notasSeguimiento || '',
       fechaEvento: ev.fechaEvento || (finDelDia ? finDelDia.toISOString() : null),
       createdAt: ev.createdAt || new Date().toISOString(),
     };
@@ -651,6 +687,8 @@ const AgendaModule = {
         hora:      ev.hora,
         autor:     ev.autor || '',
         fuente:    ev.fuente || 'local',
+        estado:    ev.estado || 'pendiente',
+        notasSeguimiento: ev.notasSeguimiento || '',
         fechaEvento: ev.fechaEvento || (finDelDia ? finDelDia.toISOString() : null),
         createdAt: ev.createdAt,
       };
@@ -866,6 +904,8 @@ const AgendaModule = {
       autor,
       fuente: 'manual',
       desc,
+      estado: 'pendiente',
+      notasSeguimiento: '',
       fechaEvento: fechaExacta.toISOString(),
     };
 
@@ -919,6 +959,7 @@ const AgendaModule = {
             const idx = this.cachedEvents.findIndex(e => String(e.id) === String(tmpId));
             if (idx !== -1) {
               this.cachedEvents[idx] = { ...this.cachedEvents[idx], ...data.data, id: realId, _id: realId, pendingSync: false };
+              renderizarEvento(this.cachedEvents[idx], false);
             }
           }
           actualizarContador();
@@ -952,6 +993,88 @@ const AgendaModule = {
       }
       if (window.SyncManager) SyncManager.updateUI('offline');
       console.log('[Agenda] Evento encolado offline:', tmpId);
+    }
+  },
+
+  currentFilter: 'todos',
+  _editingFollowupId: null,
+
+  filtrarEventos(filtro = 'todos') {
+    this.currentFilter = filtro;
+    document.querySelectorAll('.agenda-filter-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.filter === filtro);
+    });
+    this.cachedEvents.forEach(ev => {
+      const card = document.getElementById(`ev-${ev.id}`);
+      if (!card) return;
+      const estado = ev.estado || 'pendiente';
+      const visible =
+        filtro === 'todos' ||
+        (filtro === 'pendiente' && estado !== 'completado') ||
+        (filtro === 'completado' && estado === 'completado');
+      card.style.display = visible ? '' : 'none';
+    });
+  },
+
+  actualizarEventoSocket(ev) {
+    if (!ev) return;
+    const evId = ev._id || ev.id;
+    const idx = this.cachedEvents.findIndex(e => String(e.id) === String(evId));
+    if (idx !== -1) {
+      const updated = {
+        ...this.cachedEvents[idx],
+        estado: ev.estado || this.cachedEvents[idx].estado || 'pendiente',
+        notasSeguimiento: ev.notasSeguimiento !== undefined ? ev.notasSeguimiento : (this.cachedEvents[idx].notasSeguimiento || ''),
+        titulo: ev.titulo || this.cachedEvents[idx].titulo,
+      };
+      this.cachedEvents[idx] = updated;
+      renderizarEvento(updated, false);
+      if (window.OfflineDB) {
+        OfflineDB.saveEvents([{ ...updated, _id: evId }]).catch(() => {});
+      }
+    }
+  },
+
+  abrirModalSeguimiento(id) {
+    const ev = this.cachedEvents.find(e => String(e.id) === String(id));
+    if (!ev) return;
+    this._editingFollowupId = id;
+    const modal = document.getElementById('eventFollowupModal');
+    if (!modal) return;
+    document.getElementById('followupEventTitle').textContent = `${ev.titulo} (${ev.dia} · ${ev.hora})`;
+    document.getElementById('followupStatus').value = ev.estado || 'pendiente';
+    document.getElementById('followupNotes').value = ev.notasSeguimiento || '';
+    modal.style.display = 'flex';
+  },
+
+  cerrarModalSeguimiento() {
+    this._editingFollowupId = null;
+    const modal = document.getElementById('eventFollowupModal');
+    if (modal) modal.style.display = 'none';
+  },
+
+  async guardarSeguimiento() {
+    const id = this._editingFollowupId;
+    if (!id) return;
+    const payload = {
+      estado: document.getElementById('followupStatus').value,
+      notasSeguimiento: document.getElementById('followupNotes').value.trim(),
+    };
+    try {
+      const res = await fetch(`/api/events/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (data.ok && data.data) {
+        this.actualizarEventoSocket(data.data);
+        this.cerrarModalSeguimiento();
+      } else {
+        alert(data.error || 'No se pudo actualizar el evento.');
+      }
+    } catch (err) {
+      alert('Error guardando seguimiento: ' + err.message);
     }
   }
 };

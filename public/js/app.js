@@ -917,6 +917,13 @@ socket.on('recordatorio_evento', (ev) => {
   mostrarAlertaEvento(ev);
 });
 
+// Actualización de estado, notas, prioridad o categoría de un evento
+socket.on('evento_actualizado', (ev) => {
+  if (window.AgendaModule && typeof AgendaModule.actualizarEventoSocket === 'function') {
+    AgendaModule.actualizarEventoSocket(ev);
+  }
+});
+
 // Mensaje eliminado por admin
 socket.on('mensaje_eliminado', (data) => {
   const el = document.getElementById(`msg-${data._id}`);

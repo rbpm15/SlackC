@@ -533,6 +533,7 @@ router.post('/events', async (req, res) => {
     const { 
       titulo, dia, diaNum, mes, anio, hora, autor, fuente, desc,
       fechaEvento: clientFechaEvento,
+      estado, notasSeguimiento,
       event_type, contact_method, notification_status, client_email, client_phone, client_name, personalized_message
     } = req.body;
     const finalTitulo = desc ? `${titulo} - ${desc}` : titulo;
@@ -601,7 +602,9 @@ router.post('/events', async (req, res) => {
         client_email: client_email || '',
         client_phone: client_phone || '',
         client_name: client_name || '',
-        personalized_message: personalized_message || ''
+        personalized_message: personalized_message || '',
+        estado: estado || 'pendiente',
+        notasSeguimiento: notasSeguimiento || '',
       });
       
       // Sincronizar con Google Calendar de fondo y guardar el ID para no duplicarlo al leer
@@ -630,6 +633,12 @@ router.patch('/events/:id', async (req, res) => {
     const upds = req.body;
     const ev = await Event.findByIdAndUpdate(req.params.id, { $set: upds }, { new: true });
     if (!ev) return res.status(404).json({ ok: false, error: 'Evento no encontrado' });
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('evento_actualizado', ev);
+    }
+
     res.json({ ok: true, data: ev });
   } catch (err) {
     console.error('[API] PATCH /events/:id:', err.message);

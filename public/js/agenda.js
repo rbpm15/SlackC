@@ -566,9 +566,33 @@ const AgendaModule = {
       if (ok) evento.fuente = 'n8n';
     }
 
-    this.cachedEvents.push(evento);
+    // Evitar duplicado si ya existe en cachedEvents (mismo ID) o si coincide con un optimista local_ pendiente
+    const idxExistente = this.cachedEvents.findIndex(e => String(e.id) === String(evento.id));
+    if (idxExistente !== -1) {
+      this.cachedEvents[idxExistente] = evento;
+    } else {
+      const idxLocal = this.cachedEvents.findIndex(e =>
+        String(e.id).startsWith('local_') &&
+        e.dia === evento.dia &&
+        e.hora === evento.hora &&
+        (e.titulo === evento.titulo || (evento.titulo && e.titulo && evento.titulo.startsWith(e.titulo)))
+      );
+      if (idxLocal !== -1) {
+        const tmpId = this.cachedEvents[idxLocal].id;
+        const oldCard = document.getElementById(`ev-${tmpId}`);
+        if (oldCard) oldCard.remove();
+        if (window.OfflineDB) {
+          OfflineDB.deleteEvent(tmpId).catch(() => {});
+        }
+        this.cachedEvents[idxLocal] = evento;
+      } else {
+        this.cachedEvents.push(evento);
+      }
+    }
+
     this.cachedEvents.sort((a, b) => obtenerTimestampEvento(a) - obtenerTimestampEvento(b));
     renderizarEvento(evento, true);
+    actualizarContador();
   },
 
   /** Cargar historial de eventos desde la API al iniciar */
@@ -831,6 +855,7 @@ const AgendaModule = {
     }
     const fechaExacta = new Date(anioNum, mesNum, diaNum, horas, minutos, 0);
 
+    const finalTitulo = desc ? `${titulo} - ${desc}` : titulo;
     const evt = {
       titulo,
       dia:    `${diaNum} de ${MESES_NOMBRES[mesNum]} de ${anioNum}`,
@@ -848,6 +873,7 @@ const AgendaModule = {
     const tmpId = `local_${Date.now()}`;
     const evtLocal = {
       ...evt,
+      titulo:    finalTitulo,
       _id:       tmpId,
       id:        tmpId,
       mes:       mesNum,
@@ -856,10 +882,12 @@ const AgendaModule = {
       pendingSync: true,
     };
 
-    // 1. Guardar en IndexedDB y renderizar de inmediato (offline-first)
+    // 1. Guardar en IndexedDB, caché y renderizar de inmediato (offline-first)
     if (window.OfflineDB) {
       await OfflineDB.saveEvents([evtLocal]).catch(() => {});
     }
+    this.cachedEvents.push(evtLocal);
+    this.cachedEvents.sort((a, b) => obtenerTimestampEvento(a) - obtenerTimestampEvento(b));
     renderizarEvento(evtLocal, true);
     this.cerrarModalRegistro();
 
@@ -874,13 +902,26 @@ const AgendaModule = {
         const data = await res.json();
         if (data.ok && data.data) {
           const realId = data.data._id;
-          // Reemplazar en DOM
           const oldCard = document.getElementById(`ev-${tmpId}`);
-          if (oldCard) {
-            oldCard.id = `ev-${realId}`;
-            const delBtn = oldCard.querySelector('.event-card-delete');
-            if (delBtn) delBtn.setAttribute('onclick', `AgendaModule.eliminarEvento('${realId}')`);
+          const realCard = document.getElementById(`ev-${realId}`);
+
+          if (realCard) {
+            // El socket ya insertó la tarjeta real; quitar la temporal para no duplicar
+            if (oldCard) oldCard.remove();
+            this.cachedEvents = this.cachedEvents.filter(e => String(e.id) !== String(tmpId));
+          } else {
+            // Reemplazar en DOM y caché
+            if (oldCard) {
+              oldCard.id = `ev-${realId}`;
+              const delBtn = oldCard.querySelector('.event-card-delete');
+              if (delBtn) delBtn.setAttribute('onclick', `AgendaModule.eliminarEvento('${realId}')`);
+            }
+            const idx = this.cachedEvents.findIndex(e => String(e.id) === String(tmpId));
+            if (idx !== -1) {
+              this.cachedEvents[idx] = { ...this.cachedEvents[idx], ...data.data, id: realId, _id: realId, pendingSync: false };
+            }
           }
+          actualizarContador();
           // Actualizar IndexedDB
           if (window.OfflineDB) {
             await OfflineDB.deleteEvent(tmpId).catch(() => {});

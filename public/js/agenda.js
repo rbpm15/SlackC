@@ -461,26 +461,36 @@ function renderizarEvento(evento, animado = true) {
 }
 
 /* ════════════════════════════════════════════════════════════════
-   SWITCH N8N / IA LOCAL
+   SWITCH N8N / IA LOCAL (ahora en panel Superadmin)
 ════════════════════════════════════════════════════════════════ */
 const n8nSwitchEl       = document.getElementById('n8nSwitch');
 const n8nLabelEl        = document.getElementById('n8nLabel');
 const integrationDotEl  = document.getElementById('integrationDot');
 const integrationTextEl = document.getElementById('integrationStatusText');
-let n8nActivo = false;
+let n8nActivo = localStorage.getItem('slackc_n8n_enabled') === 'true';
 
-n8nSwitchEl.addEventListener('change', () => {
-  n8nActivo = n8nSwitchEl.checked;
+function aplicarEstadoN8n(activo) {
+  n8nActivo = Boolean(activo);
+  localStorage.setItem('slackc_n8n_enabled', n8nActivo ? 'true' : 'false');
+  if (n8nSwitchEl) n8nSwitchEl.checked = n8nActivo;
   if (n8nActivo) {
-    n8nLabelEl.textContent        = 'n8n activo';
-    integrationDotEl.className    = 'integration-dot n8n';
-    integrationTextEl.textContent = 'Enviando eventos a n8n';
+    if (n8nLabelEl)        n8nLabelEl.textContent        = 'n8n activo';
+    if (integrationDotEl)  integrationDotEl.className    = 'integration-dot n8n';
+    if (integrationTextEl) integrationTextEl.textContent = 'Enviando eventos a n8n';
   } else {
-    n8nLabelEl.textContent        = 'IA Local';
-    integrationDotEl.className    = 'integration-dot local';
-    integrationTextEl.textContent = 'IA Local activa';
+    if (n8nLabelEl)        n8nLabelEl.textContent        = 'IA Local';
+    if (integrationDotEl)  integrationDotEl.className    = 'integration-dot local';
+    if (integrationTextEl) integrationTextEl.textContent = 'IA Local activa';
   }
-});
+}
+
+aplicarEstadoN8n(n8nActivo);
+
+if (n8nSwitchEl) {
+  n8nSwitchEl.addEventListener('change', () => {
+    aplicarEstadoN8n(n8nSwitchEl.checked);
+  });
+}
 
 async function enviarAN8n(payload) {
   try {

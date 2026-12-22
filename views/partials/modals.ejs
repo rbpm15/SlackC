@@ -169,7 +169,16 @@
           <p class="sa-subtitle">Control total del sistema y usuarios</p>
         </div>
       </div>
-      <button class="sa-close-btn" id="adminDashboardClose">&times;</button>
+      <div style="display: flex; align-items: center; gap: 16px;">
+        <div class="n8n-toggle-wrap" title="Activar o desactivar envío de eventos a n8n" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); padding: 6px 12px; border-radius: 999px;">
+          <label class="n8n-switch">
+            <input type="checkbox" id="n8nSwitch" />
+            <span class="n8n-slider"></span>
+          </label>
+          <span class="n8n-label" id="n8nLabel" style="color: #e2e8f0; font-size: 12px; font-weight: 600;">n8n</span>
+        </div>
+        <button class="sa-close-btn" id="adminDashboardClose">&times;</button>
+      </div>
     </div>
 
     <div class="sa-tabs">

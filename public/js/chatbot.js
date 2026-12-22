@@ -75,9 +75,24 @@ document.addEventListener('DOMContentLoaded', () => {
 
     chatbotSessionsList.innerHTML = '<div class="chatbot-sessions-empty">Cargando historial…</div>';
     try {
-      const res = await fetch(`/api/bot/conversations?username=${encodeURIComponent(username)}`);
+      const res = await fetch(`/api/bot/conversations?username=${encodeURIComponent(username)}`, {
+        credentials: 'same-origin',
+      });
+      const contentType = res.headers.get('content-type') || '';
+      if (!res.ok) {
+        chatbotSessionsList.innerHTML = `<div class="chatbot-sessions-empty">Error cargando historial (HTTP ${res.status}). Si acabas de subir cambios, espera a que el servidor termine de desplegar.</div>`;
+        return;
+      }
+      if (!contentType.includes('application/json')) {
+        chatbotSessionsList.innerHTML = '<div class="chatbot-sessions-empty">El servidor no devolvió JSON (recarga la página o verifica tu sesión).</div>';
+        return;
+      }
       const data = await res.json();
-      if (!data.ok || !Array.isArray(data.data) || data.data.length === 0) {
+      if (!data.ok) {
+        chatbotSessionsList.innerHTML = `<div class="chatbot-sessions-empty">${escapeHtml(data.error || 'Error cargando historial.')}</div>`;
+        return;
+      }
+      if (!Array.isArray(data.data) || data.data.length === 0) {
         chatbotSessionsList.innerHTML = '<div class="chatbot-sessions-empty">Aún no tienes conversaciones guardadas.</div>';
         return;
       }
@@ -113,8 +128,9 @@ document.addEventListener('DOMContentLoaded', () => {
           await deleteSession(id);
         });
       });
-    } catch {
-      chatbotSessionsList.innerHTML = '<div class="chatbot-sessions-empty">Error cargando historial.</div>';
+    } catch (err) {
+      console.error('[Chatbot] Error cargando historial:', err);
+      chatbotSessionsList.innerHTML = `<div class="chatbot-sessions-empty">Error cargando historial: ${escapeHtml(err.message || 'sin conexión')}</div>`;
     }
   }
 

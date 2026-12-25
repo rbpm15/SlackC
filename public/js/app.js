@@ -177,14 +177,24 @@ function reproducirSonidoChime() {
   }
 }
 
-function enviarNotificacionDesktop(titulo, cuerpo) {
+function enviarNotificacionDesktop(titulo, cuerpo, conSonido = true) {
+  if (conSonido) {
+    reproducirSonidoChime();
+  }
+
+  // Si estamos en la app de escritorio (Electron .exe), usar notificación nativa de Windows con audio
+  if (window.slackcDesktop && typeof window.slackcDesktop.notify === 'function') {
+    window.slackcDesktop.notify(titulo, cuerpo);
+    return;
+  }
+
   if (!("Notification" in window)) return;
   if (Notification.permission === "granted") {
-    new Notification(titulo, { body: cuerpo });
+    new Notification(titulo, { body: cuerpo, silent: false });
   } else if (Notification.permission !== "denied") {
     Notification.requestPermission().then(permission => {
       if (permission === "granted") {
-        new Notification(titulo, { body: cuerpo });
+        new Notification(titulo, { body: cuerpo, silent: false });
       }
     });
   }
@@ -200,10 +210,10 @@ function mostrarAlertaEvento(ev) {
   // 1. Sonido chime
   reproducirSonidoChime();
 
-  // 2. Notificación Desktop
+  // 2. Notificación Desktop (conSonido=false para no duplicar el chime)
   const tituloNotif = '🔔 ¡Es hora de tu evento!';
   const cuerpoNotif = `${ev.titulo || 'Evento agendado'}\n${ev.dia || ''} a las ${ev.hora || ''}`;
-  enviarNotificacionDesktop(tituloNotif, cuerpoNotif);
+  enviarNotificacionDesktop(tituloNotif, cuerpoNotif, false);
 
   // 3. Notificación flotante en la aplicación (In-App Toast)
   mostrarToastEvento(ev);

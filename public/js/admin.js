@@ -304,7 +304,7 @@ document.addEventListener('DOMContentLoaded', () => {
         : '';
 
       tr.innerHTML = `
-        <td><strong>#${escapeHtml(ch.name)}</strong></td>
+        <td><strong style="text-transform: uppercase;">#${escapeHtml(ch.name)}</strong></td>
         <td style="max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(ch.description || '')}">${escapeHtml(ch.description || '—')}</td>
         <td>${accessBadge}</td>
         <td style="display: flex; gap: 6px; flex-wrap: wrap;">

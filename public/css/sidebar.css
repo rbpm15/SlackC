@@ -156,6 +156,7 @@
   position: relative;
   transition: background 0.12s;
 }
+.channel-item:not(.add-channel) { text-transform: uppercase; }
 .channel-item:hover { background: var(--slack-hover-bg); color: white; }
 .channel-item.active {
   background: var(--slack-active-bg);

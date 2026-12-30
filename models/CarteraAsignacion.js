@@ -38,6 +38,11 @@ const CarteraAsignacionSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    colorFila: {
+      type: String,
+      enum: ['', 'verde', 'amarillo', 'azul', 'rojo', 'morado'],
+      default: '',
+    },
   },
   {
     timestamps: true,

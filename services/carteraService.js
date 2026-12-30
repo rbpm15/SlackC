@@ -207,9 +207,10 @@ async function importarExcelCartera({ buffer, filePath, filename = '', carteraFo
           { tipoPagoManual: true },
           { convenioTipo: { $nin: ['', null] } },
           { creditoPromocion: true },
+          { colorFila: { $nin: ['', null] } },
         ],
       },
-      { socio: 1, prestamo: 1, tipoPago: 1, tipoPagoManual: 1, convenioTipo: 1, convenioDia: 1, creditoPromocion: 1 }
+      { socio: 1, prestamo: 1, tipoPago: 1, tipoPagoManual: 1, convenioTipo: 1, convenioDia: 1, creditoPromocion: 1, colorFila: 1 }
     ).lean(),
     CarteraAsignacion.find({ cartera }).lean(),
   ]);
@@ -223,11 +224,12 @@ async function importarExcelCartera({ buffer, filePath, filename = '', carteraFo
     if (doc.tipoPagoManual) {
       manualMap.set(`${sNorm}||${pNorm}`, doc.tipoPago);
     }
-    if (doc.convenioTipo || doc.creditoPromocion) {
+    if (doc.convenioTipo || doc.creditoPromocion || doc.colorFila) {
       const info = {
         convenioTipo: doc.convenioTipo || '',
         convenioDia: doc.convenioDia || '',
         creditoPromocion: Boolean(doc.creditoPromocion),
+        colorFila: doc.colorFila || '',
       };
       asignacionMap.set(`${sNorm}||${pNorm}`, info);
       if (pNorm) asignacionMap.set(`P::${pNorm}`, info);
@@ -240,6 +242,7 @@ async function importarExcelCartera({ buffer, filePath, filename = '', carteraFo
       convenioTipo: asig.convenioTipo || '',
       convenioDia: asig.convenioDia || '',
       creditoPromocion: Boolean(asig.creditoPromocion),
+      colorFila: asig.colorFila || '',
     };
     asignacionMap.set(`${asig.socioNorm}||${asig.prestamoNorm}`, info);
     if (asig.prestamoNorm) asignacionMap.set(`P::${asig.prestamoNorm}`, info);
@@ -328,6 +331,7 @@ async function importarExcelCartera({ buffer, filePath, filename = '', carteraFo
       convenioTipo: asigPrev ? asigPrev.convenioTipo : '',
       convenioDia: asigPrev ? asigPrev.convenioDia : '',
       creditoPromocion: asigPrev ? Boolean(asigPrev.creditoPromocion) : false,
+      colorFila: asigPrev ? (asigPrev.colorFila || '') : '',
     });
   }
 

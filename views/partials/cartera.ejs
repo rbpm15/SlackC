@@ -10,14 +10,18 @@
         <div class="cartera-logo-badge">📊</div>
         <div>
           <h2 class="cartera-title">Base de Cartera <span id="carteraActiveBadge" class="cartera-pill">SO1</span></h2>
-          <p class="cartera-subtitle" id="carteraCorteInfo">Consulta rápida de socios, saldos, atrasos y listas por convenio</p>
+          <p class="cartera-subtitle" id="carteraCorteInfo">Consulta rápida de socios, saldos, atrasos y listas por
+            convenio</p>
         </div>
       </div>
       <div class="cartera-header-actions">
-        <button type="button" class="cartera-btn-upload" id="btnToggleCarteraUpload" title="Subir o actualizar Excel de SO1 o SO2">
+        <button type="button" class="cartera-btn-upload" id="btnToggleCarteraUpload"
+          title="Subir o actualizar Excel de SO1 o SO2">
           <svg viewBox="0 0 20 20" fill="currentColor" width="15" height="15">
-            <path d="M9.25 13.25a.75.75 0 001.5 0V4.636l2.955 3.129a.75.75 0 001.09-1.03l-4.25-4.5a.75.75 0 00-1.09 0l-4.25 4.5a.75.75 0 101.09 1.03L9.25 4.636v8.614z" />
-            <path d="M3.5 12.75a.75.75 0 00-1.5 0v2.5A2.75 2.75 0 004.75 18h10.5A2.75 2.75 0 0018 15.25v-2.5a.75.75 0 00-1.5 0v2.5c0 .69-.56 1.25-1.25 1.25H4.75c-.69 0-1.25-.56-1.25-1.25v-2.5z" />
+            <path
+              d="M9.25 13.25a.75.75 0 001.5 0V4.636l2.955 3.129a.75.75 0 001.09-1.03l-4.25-4.5a.75.75 0 00-1.09 0l-4.25 4.5a.75.75 0 101.09 1.03L9.25 4.636v8.614z" />
+            <path
+              d="M3.5 12.75a.75.75 0 00-1.5 0v2.5A2.75 2.75 0 004.75 18h10.5A2.75 2.75 0 0018 15.25v-2.5a.75.75 0 00-1.5 0v2.5c0 .69-.56 1.25-1.25 1.25H4.75c-.69 0-1.25-.56-1.25-1.25v-2.5z" />
           </svg>
           <span>Importar Excel</span>
         </button>
@@ -47,7 +51,8 @@
         </div>
       </div>
       <div class="cartera-upload-hint" id="carteraUploadStatus">
-        💡 Los socios que agregues a Listas por Convenio se conservan automáticamente aunque subas un nuevo Excel actualizado.
+        💡 Los socios que agregues a Listas por Convenio se conservan automáticamente aunque subas un nuevo Excel
+        actualizado.
       </div>
     </div>
 
@@ -65,12 +70,18 @@
         <!-- Listas por Convenio + Crédito Promoción -->
         <div class="cartera-chips-group" id="carteraConvenioTabs">
           <span class="cartera-filter-tag">Convenio:</span>
-          <button type="button" class="cartera-chip active" data-conv="TODOS">Base General <b id="cntConvTODOS">0</b></button>
+          <button type="button" class="cartera-chip active" data-conv="TODOS">Base General <b
+              id="cntConvTODOS">0</b></button>
           <button type="button" class="cartera-chip" data-conv="DIARIO">Diario <b id="cntConvDIARIO">0</b></button>
           <button type="button" class="cartera-chip" data-conv="SEMANAL">Semanal <b id="cntConvSEMANAL">0</b></button>
-          <button type="button" class="cartera-chip" data-conv="QUINCENAL">Quincenal <b id="cntConvQUINCENAL">0</b></button>
-          <button type="button" class="cartera-chip" data-conv="MENSUAL">Mensual / Cada 30 días <b id="cntConvMENSUAL">0</b></button>
-          <button type="button" class="cartera-chip" data-conv="PROMOCION">Crédito Promoción <b id="cntConvPROMOCION">0</b></button>
+          <button type="button" class="cartera-chip" data-conv="QUINCENAL">Quincenal <b
+              id="cntConvQUINCENAL">0</b></button>
+          <button type="button" class="cartera-chip" data-conv="MENSUAL">Mensual / Cada 30 días <b
+              id="cntConvMENSUAL">0</b></button>
+          <button type="button" class="cartera-chip" data-conv="PROMOCION">Crédito Promoción <b
+              id="cntConvPROMOCION">0</b></button>
+          <button type="button" class="cartera-chip" data-conv="PAGOS_HOY">Pagos de Hoy <b
+              id="cntConvPAGOS_HOY">0</b></button>
         </div>
       </div>
 
@@ -80,7 +91,8 @@
         <button type="button" class="cartera-day-chip active" data-dia="TODOS">Todos <b id="cntDiaTODOS">0</b></button>
         <button type="button" class="cartera-day-chip" data-dia="LUNES">Lunes <b id="cntDiaLUNES">0</b></button>
         <button type="button" class="cartera-day-chip" data-dia="MARTES">Martes <b id="cntDiaMARTES">0</b></button>
-        <button type="button" class="cartera-day-chip" data-dia="MIERCOLES">Miércoles <b id="cntDiaMIERCOLES">0</b></button>
+        <button type="button" class="cartera-day-chip" data-dia="MIERCOLES">Miércoles <b
+            id="cntDiaMIERCOLES">0</b></button>
         <button type="button" class="cartera-day-chip" data-dia="JUEVES">Jueves <b id="cntDiaJUEVES">0</b></button>
         <button type="button" class="cartera-day-chip" data-dia="VIERNES">Viernes <b id="cntDiaVIERNES">0</b></button>
         <button type="button" class="cartera-day-chip" data-dia="SABADO">Sábado <b id="cntDiaSABADO">0</b></button>
@@ -89,10 +101,14 @@
       <div class="cartera-filters-bottom">
         <div class="cartera-search-wrap">
           <svg viewBox="0 0 20 20" fill="currentColor" width="15" height="15">
-            <path fill-rule="evenodd" d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z" />
+            <path fill-rule="evenodd"
+              d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z" />
           </svg>
-          <input type="text" id="carteraSearchInput" placeholder="Buscar por nombre del socio, número de socio, préstamo, teléfono o dirección..." autocomplete="off" />
-          <button type="button" id="carteraSearchClear" class="cartera-search-clear" style="display:none;" title="Limpiar">&times;</button>
+          <input type="text" id="carteraSearchInput"
+            placeholder="Buscar por nombre del socio, número de socio, préstamo, teléfono o dirección..."
+            autocomplete="off" />
+          <button type="button" id="carteraSearchClear" class="cartera-search-clear" style="display:none;"
+            title="Limpiar">&times;</button>
         </div>
 
         <!-- Lista desplegable de Días de Atraso -->
@@ -124,24 +140,39 @@
         <table class="cartera-table" id="carteraMainTable">
           <thead>
             <tr>
-              <th class="sortable" data-sort="cartera" data-default-dir="asc">Cartera <span class="sort-arrow"></span></th>
+              <th class="sortable" data-sort="cartera" data-default-dir="asc">Cartera <span class="sort-arrow"></span>
+              </th>
               <th class="sortable" data-sort="socio" data-default-dir="asc">Socio <span class="sort-arrow"></span></th>
-              <th class="sortable" data-sort="prestamo" data-default-dir="asc">Prestamo <span class="sort-arrow"></span></th>
-              <th class="sortable" data-sort="nombre" data-default-dir="asc">Nombre <span class="sort-arrow"></span></th>
-              <th class="num sortable" data-sort="saldo" data-default-dir="desc">Saldo <span class="sort-arrow"></span></th>
-              <th class="num sortable active-sort" data-sort="diasAtraso" data-default-dir="desc">Atraso <span class="sort-arrow">▼</span></th>
-              <th class="num sortable" data-sort="capitalVencido" data-default-dir="asc">Capital Venc. <span class="sort-arrow"></span></th>
-              <th class="num sortable" data-sort="interes" data-default-dir="asc">Interes <span class="sort-arrow"></span></th>
-              <th class="num sortable" data-sort="moratorio" data-default-dir="asc">Moratorio <span class="sort-arrow"></span></th>
-              <th class="num sortable" data-sort="iva" data-default-dir="asc">I.V.A. <span class="sort-arrow"></span></th>
-              <th class="num sortable" data-sort="totalPago" data-default-dir="desc">Total Pago <span class="sort-arrow"></span></th>
-              <th class="sortable" data-sort="ultimoAbono" data-default-dir="desc">Ultimo Abono <span class="sort-arrow"></span></th>
-              <th class="sortable" data-sort="direccion" data-default-dir="asc">Dirección <span class="sort-arrow"></span></th>
-              <th class="sortable" data-sort="telefono" data-default-dir="asc">Telefono <span class="sort-arrow"></span></th>
+              <th class="sortable" data-sort="prestamo" data-default-dir="asc">Prestamo <span class="sort-arrow"></span>
+              </th>
+              <th class="sortable" data-sort="nombre" data-default-dir="asc">Nombre <span class="sort-arrow"></span>
+              </th>
+              <th class="num sortable" data-sort="saldo" data-default-dir="desc">Saldo <span class="sort-arrow"></span>
+              </th>
+              <th class="num sortable active-sort" data-sort="diasAtraso" data-default-dir="desc">Atraso <span
+                  class="sort-arrow">▼</span></th>
+              <th class="num sortable" data-sort="capitalVencido" data-default-dir="asc">Capital Venc. <span
+                  class="sort-arrow"></span></th>
+              <th class="num sortable" data-sort="interes" data-default-dir="asc">Interes <span
+                  class="sort-arrow"></span></th>
+              <th class="num sortable" data-sort="moratorio" data-default-dir="asc">Moratorio <span
+                  class="sort-arrow"></span></th>
+              <th class="num sortable" data-sort="iva" data-default-dir="asc">I.V.A. <span class="sort-arrow"></span>
+              </th>
+              <th class="num sortable" data-sort="totalPago" data-default-dir="desc">Total Pago <span
+                  class="sort-arrow"></span></th>
+              <th class="sortable" data-sort="ultimoAbono" data-default-dir="desc">Ultimo Abono <span
+                  class="sort-arrow"></span></th>
+              <th class="sortable" data-sort="direccion" data-default-dir="asc">Dirección <span
+                  class="sort-arrow"></span></th>
+              <th class="sortable" data-sort="telefono" data-default-dir="asc">Telefono <span class="sort-arrow"></span>
+              </th>
             </tr>
           </thead>
           <tbody id="carteraTableBody">
-            <tr><td colspan="14" class="cartera-empty-cell">Cargando cartera...</td></tr>
+            <tr>
+              <td colspan="14" class="cartera-empty-cell">Cargando cartera...</td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -186,6 +217,21 @@
               <span>Marcar para <strong>Crédito Promoción</strong></span>
             </label>
 
+            <div class="det-color-section">
+              <span>Subrayar fila con color:</span>
+              <div class="det-color-palette" id="detColorPalette">
+                <button type="button" class="det-color-swatch swatch-none active" data-color=""
+                  title="Sin subrayado manual">&times;</button>
+                <button type="button" class="det-color-swatch swatch-verde" data-color="verde" title="Verde"></button>
+                <button type="button" class="det-color-swatch swatch-amarillo" data-color="amarillo"
+                  title="Amarillo"></button>
+                <button type="button" class="det-color-swatch swatch-azul" data-color="azul" title="Azul"></button>
+                <button type="button" class="det-color-swatch swatch-rojo" data-color="rojo" title="Rojo"></button>
+                <button type="button" class="det-color-swatch swatch-morado" data-color="morado"
+                  title="Morado"></button>
+              </div>
+            </div>
+
             <button type="button" class="cartera-btn-primary" id="btnSaveConvenio" style="width:100%; margin-top:8px;">
               Guardar Asignación
             </button>
@@ -228,7 +274,8 @@
     <!-- Pie informativo (lista continua sin páginas) -->
     <div class="cartera-footer">
       <div class="cartera-page-info" id="carteraPageInfo">Mostrando 0 créditos</div>
-      <div class="cartera-footer-tip">💡 Haz clic en el título de cualquier columna para ordenar, o en una fila para asignarla a un convenio.</div>
+      <div class="cartera-footer-tip">💡 Haz clic en el título de cualquier columna para ordenar, o en una fila para
+        asignarla a un convenio.</div>
     </div>
 
   </div>

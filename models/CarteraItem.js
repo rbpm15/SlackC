@@ -78,6 +78,12 @@ const CarteraItemSchema = new mongoose.Schema(
       default: false,
       index: true,
     },
+    // Color de subrayado manual de la fila
+    colorFila: {
+      type: String,
+      enum: ['', 'verde', 'amarillo', 'azul', 'rojo', 'morado'],
+      default: '',
+    },
   },
   {
     timestamps: true,

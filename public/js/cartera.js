@@ -37,6 +37,13 @@
     return fmtMoney.format(Number(n) || 0);
   }
 
+  function esPagoDeHoy(it) {
+    const atraso = Number(it.diasAtraso) || 0;
+    const capVenc = Number(it.capitalVencido) || 0;
+    const mora = Number(it.moratorio) || 0;
+    return atraso > 26 && atraso < 36 && capVenc > 0 && mora === 0;
+  }
+
   const state = {
     cartera: 'SO1',
     userChoseCartera: false,
@@ -49,6 +56,7 @@
     items: [],
     selectedItem: null,
     editingDiaSemana: 'LUNES',
+    editingColorFila: '',
   };
 
   let debounceTimer = null;
@@ -303,17 +311,49 @@
       if (detConvenioFeedback) detConvenioFeedback.textContent = '';
     });
 
+    // Subrayar fila con color (aplica al instante al elegir un color)
+    document.querySelectorAll('#detColorPalette .det-color-swatch').forEach(sw => {
+      sw.addEventListener('click', async () => {
+        document.querySelectorAll('#detColorPalette .det-color-swatch').forEach(s => s.classList.remove('active'));
+        sw.classList.add('active');
+        state.editingColorFila = sw.dataset.color || '';
+        if (!state.selectedItem) return;
+        try {
+          const res = await fetch(`/api/cartera/${encodeURIComponent(state.selectedItem._id)}/convenio`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ colorFila: state.editingColorFila }),
+          });
+          const data = await res.json();
+          if (data.ok && data.data) {
+            state.selectedItem = data.data;
+            const idx = state.items.findIndex(x => String(x._id) === String(data.data._id));
+            if (idx !== -1) state.items[idx] = data.data;
+            renderTabla(state.items);
+            if (detConvenioFeedback) {
+              detConvenioFeedback.textContent = state.editingColorFila
+                ? `✓ Fila subrayada en ${state.editingColorFila}`
+                : '✓ Subrayado manual quitado';
+            }
+          }
+        } catch (err) {
+          console.error('Error guardando color de fila:', err);
+        }
+      });
+    });
+
     btnSaveConvenio?.addEventListener('click', async () => {
       if (!state.selectedItem) return;
       const convenioTipo = detConvenioSelect.value;
       const convenioDia = convenioTipo === 'SEMANAL' ? state.editingDiaSemana : '';
       const creditoPromocion = Boolean(detPromocionCheck?.checked);
+      const colorFila = state.editingColorFila || '';
       btnSaveConvenio.disabled = true;
       try {
         const res = await fetch(`/api/cartera/${encodeURIComponent(state.selectedItem._id)}/convenio`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ convenioTipo, convenioDia, creditoPromocion }),
+          body: JSON.stringify({ convenioTipo, convenioDia, creditoPromocion, colorFila }),
         });
         const data = await res.json();
         if (data.ok && data.data) {
@@ -418,7 +458,7 @@
 
     function renderContadores(stats = {}, metas = []) {
       const cc = stats.conteoConvenios || {};
-      ['TODOS', 'DIARIO', 'SEMANAL', 'QUINCENAL', 'MENSUAL', 'PROMOCION'].forEach(k => {
+      ['TODOS', 'DIARIO', 'SEMANAL', 'QUINCENAL', 'MENSUAL', 'PROMOCION', 'PAGOS_HOY'].forEach(k => {
         const el = document.getElementById(`cntConv${k}`);
         if (el) el.textContent = (cc[k] || 0).toLocaleString('es-MX');
       });
@@ -459,9 +499,13 @@
         const promoTag = it.creditoPromocion
           ? `<span class="conv-inline-tag">Créd. Promoción</span>`
           : '';
+        const autoPagoHoy = esPagoDeHoy(it);
+        const rowHighlightClass = it.colorFila
+          ? `row-hl-${escapeHtml(it.colorFila)}`
+          : (autoPagoHoy ? 'row-hl-pagos-hoy' : '');
 
         return `
-          <tr data-id="${it._id}" class="${isSelected ? 'selected-row' : ''}">
+          <tr data-id="${it._id}" class="${[rowHighlightClass, isSelected ? 'selected-row' : ''].filter(Boolean).join(' ')}">
             <td><span class="cartera-badge-so ${soClass}">${escapeHtml(it.cartera)}</span></td>
             <td>${escapeHtml(it.socio)}</td>
             <td><code>${escapeHtml(it.prestamo)}</code></td>
@@ -508,12 +552,17 @@
 
       const cTipo = it.convenioTipo || '';
       const cDia = it.convenioDia || 'LUNES';
+      const cColor = it.colorFila || '';
       state.editingDiaSemana = cDia;
+      state.editingColorFila = cColor;
       if (detConvenioSelect) detConvenioSelect.value = cTipo;
       if (detPromocionCheck) detPromocionCheck.checked = Boolean(it.creditoPromocion);
       if (detConvenioDiasWrap) detConvenioDiasWrap.style.display = cTipo === 'SEMANAL' ? 'block' : 'none';
       document.querySelectorAll('#detConvenioDiasGrid .det-dia-btn').forEach(b => {
         b.classList.toggle('active', b.dataset.dia === cDia);
+      });
+      document.querySelectorAll('#detColorPalette .det-color-swatch').forEach(s => {
+        s.classList.toggle('active', (s.dataset.color || '') === cColor);
       });
 
       const rows = [

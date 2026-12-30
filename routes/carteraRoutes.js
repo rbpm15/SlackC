@@ -50,6 +50,14 @@ function escapeRegex(str) {
 
 const VALID_CONVENIOS = ['DIARIO', 'SEMANAL', 'QUINCENAL', 'MENSUAL'];
 const VALID_DIAS = ['LUNES', 'MARTES', 'MIERCOLES', 'JUEVES', 'VIERNES', 'SABADO'];
+const VALID_COLORES = ['', 'verde', 'amarillo', 'azul', 'rojo', 'morado'];
+
+// Condición automática "PAGOS de hoy": atraso > 26 y < 36, capitalVencido > 0 y moratorio == 0
+const PAGOS_HOY_COND = {
+  diasAtraso: { $gt: 26, $lt: 36 },
+  capitalVencido: { $gt: 0 },
+  moratorio: 0,
+};
 
 // GET /api/cartera — lista completa sin paginación, con filtros de atraso, convenios y ordenamiento por cualquier columna
 router.get('/', async (req, res) => {
@@ -103,6 +111,8 @@ router.get('/', async (req, res) => {
 
     if (convUpper === 'PROMOCION') {
       match.creditoPromocion = true;
+    } else if (convUpper === 'PAGOS_HOY') {
+      match.$and = [...(match.$and || []), PAGOS_HOY_COND];
     } else if (VALID_CONVENIOS.includes(convUpper)) {
       match.convenioTipo = convUpper;
       if (convUpper === 'SEMANAL' && VALID_DIAS.includes(diaUpper)) {
@@ -131,7 +141,7 @@ router.get('/', async (req, res) => {
     const dir = String(sortDir).toLowerCase() === 'asc' ? 1 : -1;
     const sortObj = { [sortField]: dir, _id: 1 };
 
-    const [items, totalBase, convAgg, diasAgg, promoCount, metas] = await Promise.all([
+    const [items, totalBase, convAgg, diasAgg, promoCount, pagosHoyCount, metas] = await Promise.all([
       CarteraItem.find(match).sort(sortObj).lean(),
       CarteraItem.countDocuments(baseMatch),
       CarteraItem.aggregate([
@@ -143,6 +153,7 @@ router.get('/', async (req, res) => {
         { $group: { _id: '$convenioDia', count: { $sum: 1 } } },
       ]),
       CarteraItem.countDocuments({ ...baseMatch, creditoPromocion: true }),
+      CarteraItem.countDocuments({ ...baseMatch, $and: [...(baseMatch.$and || []), PAGOS_HOY_COND] }),
       CarteraMeta.find().sort({ cartera: 1 }).lean(),
     ]);
 
@@ -153,6 +164,7 @@ router.get('/', async (req, res) => {
       QUINCENAL: 0,
       MENSUAL: 0,
       PROMOCION: promoCount,
+      PAGOS_HOY: pagosHoyCount,
     };
     convAgg.forEach(c => {
       if (c._id && conteoConvenios[c._id] !== undefined) {
@@ -248,9 +260,15 @@ router.patch('/:id/convenio', async (req, res) => {
     const finalPromo = req.body?.creditoPromocion !== undefined
       ? Boolean(req.body.creditoPromocion)
       : Boolean(existing.creditoPromocion);
+    const rawColor = req.body?.colorFila !== undefined
+      ? String(req.body.colorFila || '').toLowerCase().trim()
+      : (existing.colorFila || '');
 
     if (rawTipo !== '' && !VALID_CONVENIOS.includes(rawTipo)) {
       return res.status(400).json({ ok: false, error: 'Tipo de convenio inválido.' });
+    }
+    if (!VALID_COLORES.includes(rawColor)) {
+      return res.status(400).json({ ok: false, error: 'Color de fila inválido.' });
     }
 
     let finalDia = '';
@@ -260,14 +278,14 @@ router.patch('/:id/convenio', async (req, res) => {
 
     const doc = await CarteraItem.findByIdAndUpdate(
       req.params.id,
-      { $set: { convenioTipo: rawTipo, convenioDia: finalDia, creditoPromocion: finalPromo } },
+      { $set: { convenioTipo: rawTipo, convenioDia: finalDia, creditoPromocion: finalPromo, colorFila: rawColor } },
       { new: true }
     ).lean();
 
     // Respaldo permanente en CarteraAsignacion para que nunca se pierda al subir una nueva versión del Excel
     const socioNorm = normalizarClave(doc.socio);
     const prestamoNorm = normalizarClave(doc.prestamo);
-    if (rawTipo || finalPromo) {
+    if (rawTipo || finalPromo || rawColor) {
       await CarteraAsignacion.findOneAndUpdate(
         { cartera: doc.cartera, prestamoNorm, socioNorm },
         {
@@ -278,6 +296,7 @@ router.patch('/:id/convenio', async (req, res) => {
             convenioTipo: rawTipo,
             convenioDia: finalDia,
             creditoPromocion: finalPromo,
+            colorFila: rawColor,
           },
         },
         { upsert: true }

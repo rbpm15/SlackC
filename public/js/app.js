@@ -934,6 +934,13 @@ socket.on('evento_actualizado', (ev) => {
   }
 });
 
+// Cartera SO1/SO2 sincronizada en tiempo real
+socket.on('cartera_actualizada', () => {
+  if (window.CarteraModule && typeof CarteraModule.recargarSiAbierto === 'function') {
+    CarteraModule.recargarSiAbierto();
+  }
+});
+
 // Mensaje eliminado por admin
 socket.on('mensaje_eliminado', (data) => {
   const el = document.getElementById(`msg-${data._id}`);

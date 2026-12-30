@@ -15,8 +15,14 @@
       <span class="chat-topic" id="chatTopic">Canal de comunicación general del equipo</span>
     </div>
     <div class="chat-header-right">
-      <button class="header-action-btn" id="btnChannelMembers" title="Ver y gestionar miembros del canal" style="display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 6px; background: rgba(0,0,0,0.04); border: 1px solid var(--border-color); cursor: pointer; color: var(--text-main);">
-        <svg viewBox="0 0 20 20" fill="currentColor" width="16" height="16" style="color: var(--slack-primary);">
+      <button class="header-pill-btn header-pill-cartera" id="btnOpenCarteraHeader" title="Consultar Base de Cartera (SO1 / SO2)">
+        <svg viewBox="0 0 20 20" fill="currentColor" width="15" height="15" style="flex-shrink:0;">
+          <path d="M15.5 2A1.5 1.5 0 0014 3.5v13a1.5 1.5 0 001.5 1.5h1a1.5 1.5 0 001.5-1.5v-13A1.5 1.5 0 0016.5 2h-1zM9.5 6A1.5 1.5 0 008 7.5v9A1.5 1.5 0 009.5 18h1a1.5 1.5 0 001.5-1.5v-9A1.5 1.5 0 0010.5 6h-1zM3.5 10A1.5 1.5 0 002 11.5v5A1.5 1.5 0 003.5 18h1A1.5 1.5 0 006 16.5v-5A1.5 1.5 0 004.5 10h-1z" />
+        </svg>
+        <span class="pill-label">Cartera</span>
+      </button>
+      <button class="header-pill-btn" id="btnChannelMembers" title="Ver y gestionar miembros del canal">
+        <svg viewBox="0 0 20 20" fill="currentColor" width="15" height="15" style="flex-shrink:0; color: var(--slack-primary);">
           <path d="M9 6a3 3 0 11-6 0 3 3 0 016 0zM17 6a3 3 0 11-6 0 3 3 0 016 0zM12.93 17c.046-.327.07-.66.07-1a6.97 6.97 0 00-1.5-4.33A5 5 0 0119 16v1h-6.07zM6 11a5 5 0 015 5v1H1v-1a5 5 0 015-5z" />
         </svg>
         <span class="member-count" id="memberCount">Miembros</span>

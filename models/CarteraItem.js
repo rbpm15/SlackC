@@ -1,0 +1,72 @@
+'use strict';
+
+const mongoose = require('mongoose');
+
+const CarteraItemSchema = new mongoose.Schema(
+  {
+    cartera: {
+      type: String,
+      enum: ['SO1', 'SO2'],
+      required: true,
+      index: true,
+    },
+    socio: {
+      type: String,
+      default: '',
+      trim: true,
+      index: true,
+    },
+    prestamo: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    nombre: {
+      type: String,
+      default: '',
+      trim: true,
+      index: true,
+    },
+    fechaOtorgamiento: { type: String, default: '' },
+    fechaOtorgamientoDate: { type: Date, default: null },
+    fechaVencimiento: { type: String, default: '' },
+    fechaVencimientoDate: { type: Date, default: null },
+    monto: { type: Number, default: 0 },
+    saldo: { type: Number, default: 0 },
+    diasAtraso: { type: Number, default: 0, index: true },
+    montoVencido: { type: Number, default: 0 },
+    numAmortizaciones: { type: Number, default: 0 },
+    capitalVencido: { type: Number, default: 0 },
+    interes: { type: Number, default: 0 },
+    moratorio: { type: Number, default: 0 },
+    iva: { type: Number, default: 0 },
+    totalPago: { type: Number, default: 0 },
+    ultimoAbono: { type: String, default: '' },
+    ultimoAbonoDate: { type: Date, default: null },
+    direccion: { type: String, default: '', trim: true },
+    telefono: { type: String, default: '', trim: true },
+
+    // Frecuencia / Tipo de pago: DIARIO | SEMANAL | QUINCENAL | MENSUAL | OTRO
+    tipoPago: {
+      type: String,
+      enum: ['DIARIO', 'SEMANAL', 'QUINCENAL', 'MENSUAL', 'OTRO'],
+      default: 'MENSUAL',
+      index: true,
+    },
+    tipoPagoManual: {
+      type: Boolean,
+      default: false,
+    },
+  },
+  {
+    timestamps: true,
+    versionKey: false,
+  }
+);
+
+// Clave única por cartera + préstamo + socio para upserts masivos sin duplicados
+CarteraItemSchema.index({ cartera: 1, prestamo: 1, socio: 1 }, { unique: true });
+CarteraItemSchema.index({ cartera: 1, tipoPago: 1, diasAtraso: -1 });
+
+module.exports = mongoose.model('CarteraItem', CarteraItemSchema);
+

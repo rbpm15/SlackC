@@ -12,11 +12,12 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css" />
   <link rel="stylesheet" href="/css/base.css" />
   <link rel="stylesheet" href="/css/sidebar.css" />
-  <link rel="stylesheet" href="/css/chat.css" />
+  <link rel="stylesheet" href="/css/chat.css?v=2" />
   <link rel="stylesheet" href="/css/input.css" />
   <link rel="stylesheet" href="/css/agenda.css" />
   <link rel="stylesheet" href="/css/calendar.css" />
   <link rel="stylesheet" href="/css/modals.css" />
+  <link rel="stylesheet" href="/css/cartera.css?v=2" />
 </head>
 
 <body>
@@ -37,6 +38,7 @@
   </div>
 
   <%- include('partials/modals') %>
+  <%- include('partials/cartera') %>
 
   <!-- Scripts — cargados al final para no bloquear render -->
   <script src="/socket.io/socket.io.js"></script>
@@ -49,6 +51,7 @@
   <script src="/js/app.js"></script>
   <script src="/js/chatbot.js"></script>
   <script src="/js/admin.js"></script>
+  <script src="/js/cartera.js?v=3"></script>
 
 </body>
 

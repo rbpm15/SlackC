@@ -13,6 +13,7 @@ const { Server }   = require('socket.io');
 
 const { conectarDB }    = require('./config/db');
 const apiRoutes         = require('./routes/apiRoutes');
+const carteraRoutes     = require('./routes/carteraRoutes');
 const { socketHandler } = require('./sockets/socketHandler');
 const { iniciarServicioRecordatorios } = require('./services/reminderService');
 
@@ -55,6 +56,7 @@ function requireAuth(req, res, next) {
 }
 
 // ─── Rutas REST ───────────────────────────────────────────────
+app.use('/api/cartera', carteraRoutes);
 app.use('/api', requireAuth, apiRoutes);
 
 // ─── Rutas de Autenticación ───────────────────────────────────
@@ -75,6 +77,7 @@ app.post('/login', (req, res) => {
 
 // ─── Ruta raíz → entrega el frontend ─────────────────────────
 app.get('/', requireAuth, (req, res) => {
+  res.set('Cache-Control', 'no-store');
   res.render('index');
 });
 

@@ -93,6 +93,16 @@
     const detConvenioSelect = document.getElementById('detConvenioSelect');
     const detConvenioDiasWrap = document.getElementById('detConvenioDiasWrap');
     const detPromocionCheck = document.getElementById('detPromocionCheck');
+    const detSeguimientoCheck = document.getElementById('detSeguimientoCheck');
+    const detSeguimientoBox = document.getElementById('detSeguimientoBox');
+    const detConvenioCard = document.getElementById('detConvenioCard');
+    const detNotasSeguimiento = document.getElementById('detNotasSeguimiento');
+    const btnSaveNotasSeguimiento = document.getElementById('btnSaveNotasSeguimiento');
+    const btnSalirSeguimiento = document.getElementById('btnSalirSeguimiento');
+    const detSeguimientoFeedback = document.getElementById('detSeguimientoFeedback');
+    const detEstadoCuentaFile = document.getElementById('detEstadoCuentaFile');
+    const btnUploadEstadoCuenta = document.getElementById('btnUploadEstadoCuenta');
+    const detEstadoCuentaPreview = document.getElementById('detEstadoCuentaPreview');
     const btnSaveConvenio = document.getElementById('btnSaveConvenio');
     const detConvenioFeedback = document.getElementById('detConvenioFeedback');
     const btnAgendarSocio = document.getElementById('btnAgendarSocio');
@@ -239,6 +249,12 @@
             d.classList.toggle('active', d.dataset.dia === 'TODOS');
           });
         }
+        if (detSeguimientoBox) {
+          detSeguimientoBox.style.display = state.convenio === 'SEGUIMIENTO' && state.selectedItem ? 'block' : 'none';
+        }
+        if (detConvenioCard) {
+          detConvenioCard.style.display = state.convenio === 'SEGUIMIENTO' ? 'none' : 'flex';
+        }
         cargarCartera();
       });
     });
@@ -312,6 +328,100 @@
       if (detConvenioFeedback) detConvenioFeedback.textContent = '';
     });
 
+    detSeguimientoCheck?.addEventListener('change', () => {
+      if (detConvenioFeedback) detConvenioFeedback.textContent = '';
+    });
+
+    btnSaveNotasSeguimiento?.addEventListener('click', async () => {
+      if (!state.selectedItem) return;
+      const notasSeguimiento = detNotasSeguimiento ? detNotasSeguimiento.value.trim() : '';
+      btnSaveNotasSeguimiento.disabled = true;
+      try {
+        const res = await fetch(`/api/cartera/${encodeURIComponent(state.selectedItem._id)}/convenio`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ notasSeguimiento }),
+        });
+        const data = await res.json();
+        if (data.ok && data.data) {
+          state.selectedItem = data.data;
+          if (detSeguimientoFeedback) detSeguimientoFeedback.textContent = '✓ Nota guardada';
+          await cargarCartera();
+        } else {
+          alert(data.error || 'No se pudo guardar la nota.');
+        }
+      } catch (err) {
+        alert('Error guardando nota: ' + err.message);
+      } finally {
+        btnSaveNotasSeguimiento.disabled = false;
+      }
+    });
+
+    btnSalirSeguimiento?.addEventListener('click', async () => {
+      if (!state.selectedItem) return;
+      btnSalirSeguimiento.disabled = true;
+      try {
+        const res = await fetch(`/api/cartera/${encodeURIComponent(state.selectedItem._id)}/convenio`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ seguimientoCobranza: false }),
+        });
+        const data = await res.json();
+        if (data.ok) {
+          state.selectedItem = null;
+          if (detailDrawer) detailDrawer.style.display = 'none';
+          await cargarCartera();
+        } else {
+          alert(data.error || 'No se pudo quitar de Seguimiento Cobranza.');
+        }
+      } catch (err) {
+        alert('Error al salir de Seguimiento Cobranza: ' + err.message);
+      } finally {
+        btnSalirSeguimiento.disabled = false;
+      }
+    });
+
+    btnUploadEstadoCuenta?.addEventListener('click', () => {
+      if (!state.selectedItem) return;
+      detEstadoCuentaFile?.click();
+    });
+
+    detEstadoCuentaFile?.addEventListener('change', async () => {
+      const file = detEstadoCuentaFile.files?.[0];
+      if (!file || !state.selectedItem) return;
+      const fd = new FormData();
+      fd.append('archivo', file);
+      if (btnUploadEstadoCuenta) {
+        btnUploadEstadoCuenta.disabled = true;
+        btnUploadEstadoCuenta.textContent = 'Subiendo...';
+      }
+      try {
+        const res = await fetch(`/api/cartera/${encodeURIComponent(state.selectedItem._id)}/estado-cuenta`, {
+          method: 'POST',
+          body: fd,
+        });
+        const data = await res.json();
+        if (data.ok && data.data) {
+          state.selectedItem = data.data;
+          if (detSeguimientoCheck) detSeguimientoCheck.checked = true;
+          if (detSeguimientoBox) detSeguimientoBox.style.display = state.convenio === 'SEGUIMIENTO' ? 'block' : 'none';
+          renderEstadoCuentaPreview(data.data);
+          if (detSeguimientoFeedback) detSeguimientoFeedback.textContent = '✓ Estado de cuenta adjuntado';
+          await cargarCartera();
+        } else {
+          alert(data.error || 'No se pudo adjuntar el estado de cuenta.');
+        }
+      } catch (err) {
+        alert('Error adjuntando estado de cuenta: ' + err.message);
+      } finally {
+        detEstadoCuentaFile.value = '';
+        if (btnUploadEstadoCuenta) {
+          btnUploadEstadoCuenta.disabled = false;
+          btnUploadEstadoCuenta.textContent = '📎 Adjuntar estado de cuenta';
+        }
+      }
+    });
+
     // Subrayar fila con color (aplica al instante al elegir un color)
     document.querySelectorAll('#detColorPalette .det-color-swatch').forEach(sw => {
       sw.addEventListener('click', async () => {
@@ -349,12 +459,19 @@
       const convenioDia = convenioTipo === 'SEMANAL' ? state.editingDiaSemana : '';
       const creditoPromocion = Boolean(detPromocionCheck?.checked);
       const colorFila = state.editingColorFila || '';
+      const seguimientoCobranza = Boolean(detSeguimientoCheck?.checked);
       btnSaveConvenio.disabled = true;
       try {
         const res = await fetch(`/api/cartera/${encodeURIComponent(state.selectedItem._id)}/convenio`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ convenioTipo, convenioDia, creditoPromocion, colorFila }),
+          body: JSON.stringify({
+            convenioTipo,
+            convenioDia,
+            creditoPromocion,
+            colorFila,
+            seguimientoCobranza,
+          }),
         });
         const data = await res.json();
         if (data.ok && data.data) {
@@ -366,6 +483,9 @@
             }
             if (creditoPromocion) {
               partes.push('Crédito Promoción');
+            }
+            if (seguimientoCobranza) {
+              partes.push('Seguimiento Cobranza');
             }
             detConvenioFeedback.textContent = partes.length > 0
               ? `✓ Guardado (${partes.join(' + ')})`
@@ -459,7 +579,7 @@
 
     function renderContadores(stats = {}, metas = []) {
       const cc = stats.conteoConvenios || {};
-      ['TODOS', 'DIARIO', 'SEMANAL', 'QUINCENAL', 'MENSUAL', 'PROMOCION', 'PAGOS_HOY'].forEach(k => {
+      ['TODOS', 'DIARIO', 'SEMANAL', 'QUINCENAL', 'MENSUAL', 'PROMOCION', 'PAGOS_HOY', 'SEGUIMIENTO'].forEach(k => {
         const el = document.getElementById(`cntConv${k}`);
         if (el) el.textContent = (cc[k] || 0).toLocaleString('es-MX');
       });
@@ -500,6 +620,11 @@
         const promoTag = it.creditoPromocion
           ? `<span class="conv-inline-tag">Créd. Promoción</span>`
           : '';
+        const tieneEstado = Boolean(it.estadoCuenta && it.estadoCuenta.url);
+        const tieneNotas = Boolean(it.notasSeguimiento);
+        const segTag = it.seguimientoCobranza
+          ? `<span class="conv-inline-tag">Seg. Cobranza${tieneNotas ? ' 📝' : ''}${tieneEstado ? ' 📎' : ''}</span>`
+          : '';
         const autoPagoHoy = esPagoDeHoy(it);
         const rowHighlightClass = it.colorFila
           ? `row-hl-${escapeHtml(it.colorFila)}`
@@ -510,7 +635,7 @@
             <td><span class="cartera-badge-so ${soClass}">${escapeHtml(it.cartera)}</span></td>
             <td>${escapeHtml(it.socio)}</td>
             <td><code>${escapeHtml(it.prestamo)}</code></td>
-            <td class="cartera-cell-nombre" title="${escapeHtml(it.nombre)}">${escapeHtml(it.nombre)}${convTag}${promoTag}</td>
+            <td class="cartera-cell-nombre" title="${escapeHtml(it.nombre)}">${escapeHtml(it.nombre)}${convTag}${promoTag}${segTag}</td>
             <td class="num"><strong>${money(it.saldo)}</strong></td>
             <td class="num"><span class="atraso-pill ${atrasoClass}">${it.diasAtraso}</span></td>
             <td class="num">${money(it.capitalVencido)}</td>
@@ -536,6 +661,44 @@
       });
     }
 
+    function renderEstadoCuentaPreview(it) {
+      if (!detEstadoCuentaPreview) return;
+      const ec = it && it.estadoCuenta;
+      if (!ec || !ec.url) {
+        detEstadoCuentaPreview.style.display = 'none';
+        detEstadoCuentaPreview.innerHTML = '';
+        return;
+      }
+      detEstadoCuentaPreview.style.display = 'flex';
+      detEstadoCuentaPreview.innerHTML = `
+        <a href="${escapeHtml(ec.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(ec.nombre || 'Estado de cuenta')}">
+          📄 ${escapeHtml(ec.nombre || 'Estado de cuenta')}
+        </a>
+        <button type="button" class="det-file-del-btn" id="btnDeleteEstadoCuenta" title="Quitar archivo">&times;</button>
+      `;
+      const btnDel = document.getElementById('btnDeleteEstadoCuenta');
+      btnDel?.addEventListener('click', async () => {
+        if (!state.selectedItem) return;
+        btnDel.disabled = true;
+        try {
+          const res = await fetch(`/api/cartera/${encodeURIComponent(state.selectedItem._id)}/estado-cuenta`, {
+            method: 'DELETE',
+          });
+          const data = await res.json();
+          if (data.ok && data.data) {
+            state.selectedItem = data.data;
+            renderEstadoCuentaPreview(data.data);
+            if (detSeguimientoFeedback) detSeguimientoFeedback.textContent = '✓ Estado de cuenta eliminado';
+            await cargarCartera();
+          } else {
+            alert(data.error || 'No se pudo eliminar el archivo.');
+          }
+        } catch (err) {
+          alert('Error eliminando archivo: ' + err.message);
+        }
+      });
+    }
+
     function mostrarDetalle(it) {
       state.selectedItem = it;
       if (detConvenioFeedback) detConvenioFeedback.textContent = '';
@@ -558,6 +721,12 @@
       state.editingColorFila = cColor;
       if (detConvenioSelect) detConvenioSelect.value = cTipo;
       if (detPromocionCheck) detPromocionCheck.checked = Boolean(it.creditoPromocion);
+      if (detSeguimientoCheck) detSeguimientoCheck.checked = Boolean(it.seguimientoCobranza);
+      if (detNotasSeguimiento) detNotasSeguimiento.value = it.notasSeguimiento || '';
+      if (detSeguimientoFeedback) detSeguimientoFeedback.textContent = '';
+      if (detSeguimientoBox) detSeguimientoBox.style.display = state.convenio === 'SEGUIMIENTO' ? 'block' : 'none';
+      if (detConvenioCard) detConvenioCard.style.display = state.convenio === 'SEGUIMIENTO' ? 'none' : 'flex';
+      renderEstadoCuentaPreview(it);
       if (detConvenioDiasWrap) detConvenioDiasWrap.style.display = cTipo === 'SEMANAL' ? 'block' : 'none';
       document.querySelectorAll('#detConvenioDiasGrid .det-dia-btn').forEach(b => {
         b.classList.toggle('active', b.dataset.dia === cDia);

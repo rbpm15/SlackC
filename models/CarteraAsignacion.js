@@ -43,6 +43,22 @@ const CarteraAsignacionSchema = new mongoose.Schema(
       enum: ['', 'verde', 'amarillo', 'azul', 'rojo', 'morado'],
       default: '',
     },
+    seguimientoCobranza: {
+      type: Boolean,
+      default: false,
+    },
+    notasSeguimiento: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    estadoCuenta: {
+      url: { type: String, default: '' },
+      nombre: { type: String, default: '' },
+      mimetype: { type: String, default: '' },
+      tamano: { type: Number, default: 0 },
+      fechaSubida: { type: Date, default: null },
+    },
   },
   {
     timestamps: true,

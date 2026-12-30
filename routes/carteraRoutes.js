@@ -1,6 +1,8 @@
 'use strict';
 
 const { Router } = require('express');
+const fs = require('fs');
+const path = require('path');
 const multer = require('multer');
 const jwt = require('jsonwebtoken');
 const CarteraItem = require('../models/CarteraItem');
@@ -18,6 +20,23 @@ const uploadExcel = multer({
     if (!ok) return cb(new Error('Solo se permiten archivos Excel (.xlsx, .xls)'));
     cb(null, true);
   },
+});
+
+const CARTERA_UPLOAD_DIR = path.join(__dirname, '../public/uploads/cartera');
+if (!fs.existsSync(CARTERA_UPLOAD_DIR)) {
+  fs.mkdirSync(CARTERA_UPLOAD_DIR, { recursive: true });
+}
+
+const uploadEstadoCuenta = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, CARTERA_UPLOAD_DIR),
+    filename: (_req, file, cb) => {
+      const ext = path.extname(file.originalname || '');
+      const base = path.basename(file.originalname || 'estado_cuenta', ext).replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 60);
+      cb(null, `${Date.now()}_${Math.round(Math.random() * 1e6)}_${base}${ext}`);
+    },
+  }),
+  limits: { fileSize: 20 * 1024 * 1024 },
 });
 
 function requireCarteraAuth(req, res, next) {
@@ -114,6 +133,8 @@ router.get('/', async (req, res) => {
       match.creditoPromocion = true;
     } else if (convUpper === 'PAGOS_HOY') {
       match.$and = [...(match.$and || []), PAGOS_HOY_COND];
+    } else if (convUpper === 'SEGUIMIENTO') {
+      match.seguimientoCobranza = true;
     } else if (VALID_CONVENIOS.includes(convUpper)) {
       match.convenioTipo = convUpper;
       if (convUpper === 'SEMANAL' && VALID_DIAS.includes(diaUpper)) {
@@ -142,7 +163,7 @@ router.get('/', async (req, res) => {
     const dir = String(sortDir).toLowerCase() === 'asc' ? 1 : -1;
     const sortObj = { [sortField]: dir, _id: 1 };
 
-    const [items, totalBase, convAgg, diasAgg, promoCount, pagosHoyCount, metas] = await Promise.all([
+    const [items, totalBase, convAgg, diasAgg, promoCount, pagosHoyCount, seguimientoCount, metas] = await Promise.all([
       CarteraItem.find(match).sort(sortObj).lean(),
       CarteraItem.countDocuments(baseMatch),
       CarteraItem.aggregate([
@@ -155,6 +176,7 @@ router.get('/', async (req, res) => {
       ]),
       CarteraItem.countDocuments({ ...baseMatch, creditoPromocion: true }),
       CarteraItem.countDocuments({ ...baseMatch, $and: [...(baseMatch.$and || []), PAGOS_HOY_COND] }),
+      CarteraItem.countDocuments({ ...baseMatch, seguimientoCobranza: true }),
       CarteraMeta.find().sort({ cartera: 1 }).lean(),
     ]);
 
@@ -166,6 +188,7 @@ router.get('/', async (req, res) => {
       MENSUAL: 0,
       PROMOCION: promoCount,
       PAGOS_HOY: pagosHoyCount,
+      SEGUIMIENTO: seguimientoCount,
     };
     convAgg.forEach(c => {
       if (c._id && conteoConvenios[c._id] !== undefined) {
@@ -264,6 +287,12 @@ router.patch('/:id/convenio', async (req, res) => {
     const rawColor = req.body?.colorFila !== undefined
       ? String(req.body.colorFila || '').toLowerCase().trim()
       : (existing.colorFila || '');
+    const finalSeguimiento = req.body?.seguimientoCobranza !== undefined
+      ? Boolean(req.body.seguimientoCobranza)
+      : Boolean(existing.seguimientoCobranza);
+    const finalNotas = req.body?.notasSeguimiento !== undefined
+      ? String(req.body.notasSeguimiento || '').trim()
+      : (existing.notasSeguimiento || '');
 
     if (rawTipo !== '' && !VALID_CONVENIOS.includes(rawTipo)) {
       return res.status(400).json({ ok: false, error: 'Tipo de convenio inválido.' });
@@ -279,14 +308,24 @@ router.patch('/:id/convenio', async (req, res) => {
 
     const doc = await CarteraItem.findByIdAndUpdate(
       req.params.id,
-      { $set: { convenioTipo: rawTipo, convenioDia: finalDia, creditoPromocion: finalPromo, colorFila: rawColor } },
+      {
+        $set: {
+          convenioTipo: rawTipo,
+          convenioDia: finalDia,
+          creditoPromocion: finalPromo,
+          colorFila: rawColor,
+          seguimientoCobranza: finalSeguimiento,
+          notasSeguimiento: finalNotas,
+        },
+      },
       { new: true }
     ).lean();
 
     // Respaldo permanente en CarteraAsignacion para que nunca se pierda al subir una nueva versión del Excel
     const socioNorm = normalizarClave(doc.socio);
     const prestamoNorm = normalizarClave(doc.prestamo);
-    if (rawTipo || finalPromo || rawColor) {
+    const tieneEstadoCuenta = Boolean(doc.estadoCuenta && doc.estadoCuenta.url);
+    if (rawTipo || finalPromo || rawColor || finalSeguimiento || finalNotas || tieneEstadoCuenta) {
       await CarteraAsignacion.findOneAndUpdate(
         { cartera: doc.cartera, prestamoNorm, socioNorm },
         {
@@ -298,6 +337,8 @@ router.patch('/:id/convenio', async (req, res) => {
             convenioDia: finalDia,
             creditoPromocion: finalPromo,
             colorFila: rawColor,
+            seguimientoCobranza: finalSeguimiento,
+            notasSeguimiento: finalNotas,
           },
         },
         { upsert: true }
@@ -340,6 +381,112 @@ router.patch('/:id/tipo-pago', async (req, res) => {
   } catch (err) {
     console.error('[Cartera] PATCH /:id/tipo-pago:', err.message);
     res.status(500).json({ ok: false, error: 'Error actualizando tipo de pago.' });
+  }
+});
+
+// POST /api/cartera/:id/estado-cuenta — adjuntar estado de cuenta para seguimiento de cobranza
+router.post('/:id/estado-cuenta', (req, res) => {
+  uploadEstadoCuenta.single('archivo')(req, res, async (err) => {
+    if (err) {
+      return res.status(400).json({ ok: false, error: err.message });
+    }
+    if (!req.file) {
+      return res.status(400).json({ ok: false, error: 'No se recibió ningún archivo.' });
+    }
+    try {
+      const existing = await CarteraItem.findById(req.params.id).lean();
+      if (!existing) {
+        fs.unlink(req.file.path, () => {});
+        return res.status(404).json({ ok: false, error: 'Registro no encontrado.' });
+      }
+
+      // Eliminar archivo anterior si existía
+      if (existing.estadoCuenta && existing.estadoCuenta.url) {
+        const prevPath = path.join(__dirname, '../public', existing.estadoCuenta.url);
+        fs.unlink(prevPath, () => {});
+      }
+
+      const estadoCuenta = {
+        url: `/uploads/cartera/${req.file.filename}`,
+        nombre: req.file.originalname,
+        mimetype: req.file.mimetype,
+        tamano: req.file.size,
+        fechaSubida: new Date(),
+      };
+
+      const doc = await CarteraItem.findByIdAndUpdate(
+        req.params.id,
+        { $set: { estadoCuenta, seguimientoCobranza: true } },
+        { new: true }
+      ).lean();
+
+      const socioNorm = normalizarClave(doc.socio);
+      const prestamoNorm = normalizarClave(doc.prestamo);
+      await CarteraAsignacion.findOneAndUpdate(
+        { cartera: doc.cartera, prestamoNorm, socioNorm },
+        {
+          $set: {
+            cartera: doc.cartera,
+            prestamoNorm,
+            socioNorm,
+            estadoCuenta,
+            seguimientoCobranza: true,
+          },
+        },
+        { upsert: true }
+      );
+
+      const io = req.app.get('io');
+      if (io) {
+        io.emit('cartera_actualizada', { cartera: doc.cartera, itemId: doc._id.toString() });
+      }
+
+      res.json({ ok: true, data: doc });
+    } catch (uploadErr) {
+      console.error('[Cartera] POST /:id/estado-cuenta:', uploadErr.message);
+      res.status(500).json({ ok: false, error: 'Error guardando estado de cuenta.' });
+    }
+  });
+});
+
+// DELETE /api/cartera/:id/estado-cuenta — quitar estado de cuenta adjunto
+router.delete('/:id/estado-cuenta', async (req, res) => {
+  try {
+    const existing = await CarteraItem.findById(req.params.id).lean();
+    if (!existing) return res.status(404).json({ ok: false, error: 'Registro no encontrado.' });
+
+    if (existing.estadoCuenta && existing.estadoCuenta.url) {
+      const prevPath = path.join(__dirname, '../public', existing.estadoCuenta.url);
+      fs.unlink(prevPath, () => {});
+    }
+
+    const emptyEstado = { url: '', nombre: '', mimetype: '', tamano: 0, fechaSubida: null };
+    const doc = await CarteraItem.findByIdAndUpdate(
+      req.params.id,
+      { $set: { estadoCuenta: emptyEstado } },
+      { new: true }
+    ).lean();
+
+    const socioNorm = normalizarClave(doc.socio);
+    const prestamoNorm = normalizarClave(doc.prestamo);
+    if (doc.convenioTipo || doc.creditoPromocion || doc.colorFila || doc.seguimientoCobranza || doc.notasSeguimiento) {
+      await CarteraAsignacion.findOneAndUpdate(
+        { cartera: doc.cartera, prestamoNorm, socioNorm },
+        { $set: { estadoCuenta: emptyEstado } }
+      );
+    } else {
+      await CarteraAsignacion.deleteOne({ cartera: doc.cartera, prestamoNorm, socioNorm });
+    }
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('cartera_actualizada', { cartera: doc.cartera, itemId: doc._id.toString() });
+    }
+
+    res.json({ ok: true, data: doc });
+  } catch (err) {
+    console.error('[Cartera] DELETE /:id/estado-cuenta:', err.message);
+    res.status(500).json({ ok: false, error: 'Error eliminando estado de cuenta.' });
   }
 });
 

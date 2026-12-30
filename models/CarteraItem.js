@@ -84,6 +84,24 @@ const CarteraItemSchema = new mongoose.Schema(
       enum: ['', 'verde', 'amarillo', 'azul', 'rojo', 'morado'],
       default: '',
     },
+    // Seguimiento de cobranza (lista, notas y estado de cuenta adjunto)
+    seguimientoCobranza: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    notasSeguimiento: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    estadoCuenta: {
+      url: { type: String, default: '' },
+      nombre: { type: String, default: '' },
+      mimetype: { type: String, default: '' },
+      tamano: { type: Number, default: 0 },
+      fechaSubida: { type: Date, default: null },
+    },
   },
   {
     timestamps: true,

@@ -208,9 +208,24 @@ async function importarExcelCartera({ buffer, filePath, filename = '', carteraFo
           { convenioTipo: { $nin: ['', null] } },
           { creditoPromocion: true },
           { colorFila: { $nin: ['', null] } },
+          { seguimientoCobranza: true },
+          { notasSeguimiento: { $nin: ['', null] } },
+          { 'estadoCuenta.url': { $nin: ['', null] } },
         ],
       },
-      { socio: 1, prestamo: 1, tipoPago: 1, tipoPagoManual: 1, convenioTipo: 1, convenioDia: 1, creditoPromocion: 1, colorFila: 1 }
+      {
+        socio: 1,
+        prestamo: 1,
+        tipoPago: 1,
+        tipoPagoManual: 1,
+        convenioTipo: 1,
+        convenioDia: 1,
+        creditoPromocion: 1,
+        colorFila: 1,
+        seguimientoCobranza: 1,
+        notasSeguimiento: 1,
+        estadoCuenta: 1,
+      }
     ).lean(),
     CarteraAsignacion.find({ cartera }).lean(),
   ]);
@@ -224,12 +239,22 @@ async function importarExcelCartera({ buffer, filePath, filename = '', carteraFo
     if (doc.tipoPagoManual) {
       manualMap.set(`${sNorm}||${pNorm}`, doc.tipoPago);
     }
-    if (doc.convenioTipo || doc.creditoPromocion || doc.colorFila) {
+    if (
+      doc.convenioTipo ||
+      doc.creditoPromocion ||
+      doc.colorFila ||
+      doc.seguimientoCobranza ||
+      doc.notasSeguimiento ||
+      (doc.estadoCuenta && doc.estadoCuenta.url)
+    ) {
       const info = {
         convenioTipo: doc.convenioTipo || '',
         convenioDia: doc.convenioDia || '',
         creditoPromocion: Boolean(doc.creditoPromocion),
         colorFila: doc.colorFila || '',
+        seguimientoCobranza: Boolean(doc.seguimientoCobranza),
+        notasSeguimiento: doc.notasSeguimiento || '',
+        estadoCuenta: doc.estadoCuenta && doc.estadoCuenta.url ? doc.estadoCuenta : undefined,
       };
       asignacionMap.set(`${sNorm}||${pNorm}`, info);
       if (pNorm) asignacionMap.set(`P::${pNorm}`, info);
@@ -243,6 +268,9 @@ async function importarExcelCartera({ buffer, filePath, filename = '', carteraFo
       convenioDia: asig.convenioDia || '',
       creditoPromocion: Boolean(asig.creditoPromocion),
       colorFila: asig.colorFila || '',
+      seguimientoCobranza: Boolean(asig.seguimientoCobranza),
+      notasSeguimiento: asig.notasSeguimiento || '',
+      estadoCuenta: asig.estadoCuenta && asig.estadoCuenta.url ? asig.estadoCuenta : undefined,
     };
     asignacionMap.set(`${asig.socioNorm}||${asig.prestamoNorm}`, info);
     if (asig.prestamoNorm) asignacionMap.set(`P::${asig.prestamoNorm}`, info);
@@ -332,6 +360,12 @@ async function importarExcelCartera({ buffer, filePath, filename = '', carteraFo
       convenioDia: asigPrev ? asigPrev.convenioDia : '',
       creditoPromocion: asigPrev ? Boolean(asigPrev.creditoPromocion) : false,
       colorFila: asigPrev ? (asigPrev.colorFila || '') : '',
+      seguimientoCobranza: asigPrev ? Boolean(asigPrev.seguimientoCobranza) : false,
+      notasSeguimiento: asigPrev ? (asigPrev.notasSeguimiento || '') : '',
+      estadoCuenta:
+        asigPrev && asigPrev.estadoCuenta && asigPrev.estadoCuenta.url
+          ? asigPrev.estadoCuenta
+          : { url: '', nombre: '', mimetype: '', tamano: 0, fechaSubida: null },
     });
   }
 

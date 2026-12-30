@@ -8,12 +8,20 @@
     maximumFractionDigits: 2,
   });
 
-  const TIPO_LABELS = {
-    DIARIO: 'Diaria',
+  const CONVENIO_LABELS = {
+    DIARIO: 'Diario',
     SEMANAL: 'Semanal',
     QUINCENAL: 'Quincenal',
-    MENSUAL: 'Mensual',
-    OTRO: 'Otro',
+    MENSUAL: 'Mensual / 30d',
+  };
+
+  const DIA_LABELS = {
+    LUNES: 'Lunes',
+    MARTES: 'Martes',
+    MIERCOLES: 'Miércoles',
+    JUEVES: 'Jueves',
+    VIERNES: 'Viernes',
+    SABADO: 'Sábado',
   };
 
   function escapeHtml(str) {
@@ -32,15 +40,15 @@
   const state = {
     cartera: 'SO1',
     userChoseCartera: false,
-    tipoPago: 'TODOS',
+    convenio: 'TODOS',
+    diaSemana: 'TODOS',
     estadoAtraso: 'TODOS',
     search: '',
     sortBy: 'diasAtraso',
     sortDir: 'desc',
-    page: 1,
-    limit: 50,
     items: [],
     selectedItem: null,
+    editingDiaSemana: 'LUNES',
   };
 
   let debounceTimer = null;
@@ -62,26 +70,27 @@
     const targetSelect = document.getElementById('carteraUploadTarget');
     const uploadStatus = document.getElementById('carteraUploadStatus');
 
+    const weekdaysBar = document.getElementById('carteraWeekdaysBar');
     const searchInput = document.getElementById('carteraSearchInput');
     const searchClear = document.getElementById('carteraSearchClear');
-    const atrasoFilter = document.getElementById('carteraAtrasoFilter');
+    const atrasoSelect = document.getElementById('carteraAtrasoSelect');
     const sortSelect = document.getElementById('carteraSortSelect');
 
     const tableBody = document.getElementById('carteraTableBody');
-    const btnPrev = document.getElementById('btnCarteraPrev');
-    const btnNext = document.getElementById('btnCarteraNext');
     const pageInfo = document.getElementById('carteraPageInfo');
-    const pageNum = document.getElementById('carteraPageNum');
 
     const detailDrawer = document.getElementById('carteraDetailDrawer');
     const btnCloseDetail = document.getElementById('btnCloseCarteraDetail');
-    const btnSaveTipoPago = document.getElementById('btnSaveTipoPago');
+    const detConvenioSelect = document.getElementById('detConvenioSelect');
+    const detConvenioDiasWrap = document.getElementById('detConvenioDiasWrap');
+    const detPromocionCheck = document.getElementById('detPromocionCheck');
+    const btnSaveConvenio = document.getElementById('btnSaveConvenio');
+    const detConvenioFeedback = document.getElementById('detConvenioFeedback');
     const btnAgendarSocio = document.getElementById('btnAgendarSocio');
     const btnCompartirChat = document.getElementById('btnCompartirSocioChat');
 
     function abrirModal() {
       modal.style.display = 'flex';
-      // Cerrar sidebar móvil si estaba abierto
       document.querySelector('.app-shell')?.classList.remove('sidebar-open');
       cargarCartera();
     }
@@ -117,6 +126,44 @@
       if (badge) badge.textContent = c;
     }
 
+    function actualizarIndicadoresSortUI() {
+      // Sincronizar flechas en los títulos <th> de la tabla
+      document.querySelectorAll('#carteraMainTable thead th.sortable').forEach(th => {
+        const col = th.dataset.sort;
+        const arrow = th.querySelector('.sort-arrow');
+        if (col === state.sortBy) {
+          th.classList.add('active-sort');
+          if (arrow) arrow.textContent = state.sortDir === 'asc' ? '▲' : '▼';
+        } else {
+          th.classList.remove('active-sort');
+          if (arrow) arrow.textContent = '';
+        }
+      });
+
+      // Sincronizar el select rápido si existe esa combinación
+      if (sortSelect) {
+        const val = `${state.sortBy}:${state.sortDir}`;
+        const hasOption = Array.from(sortSelect.options).some(o => o.value === val);
+        if (hasOption) sortSelect.value = val;
+      }
+    }
+
+    // Ordenar haciendo clic en cualquier título de columna de la tabla
+    document.querySelectorAll('#carteraMainTable thead th.sortable').forEach(th => {
+      th.addEventListener('click', () => {
+        const col = th.dataset.sort;
+        const defaultDir = th.dataset.defaultDir || 'asc';
+        if (state.sortBy === col) {
+          state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
+        } else {
+          state.sortBy = col;
+          state.sortDir = defaultDir;
+        }
+        actualizarIndicadoresSortUI();
+        cargarCartera();
+      });
+    });
+
     btnSubmitExcel?.addEventListener('click', async () => {
       const file = fileInput?.files?.[0];
       if (!file) {
@@ -147,7 +194,6 @@
             state.userChoseCartera = true;
             seleccionarTabCarteraUI(r.cartera);
           }
-          state.page = 1;
           await cargarCartera();
         } else {
           uploadStatus.innerHTML = `❌ Error: ${escapeHtml(data.error || 'No se pudo importar el archivo.')}`;
@@ -165,20 +211,43 @@
       btn.addEventListener('click', () => {
         state.userChoseCartera = true;
         seleccionarTabCarteraUI(btn.dataset.cartera);
-        state.page = 1;
         cargarCartera();
       });
     });
 
-    // Chips de Tipo de Pago
-    document.querySelectorAll('#carteraTipoPagoTabs .cartera-chip').forEach(chip => {
+    // Chips de Listas por Convenio
+    document.querySelectorAll('#carteraConvenioTabs .cartera-chip').forEach(chip => {
       chip.addEventListener('click', () => {
-        document.querySelectorAll('#carteraTipoPagoTabs .cartera-chip').forEach(c => c.classList.remove('active'));
+        document.querySelectorAll('#carteraConvenioTabs .cartera-chip').forEach(c => c.classList.remove('active'));
         chip.classList.add('active');
-        state.tipoPago = chip.dataset.tipo;
-        state.page = 1;
+        state.convenio = chip.dataset.conv;
+        if (state.convenio === 'SEMANAL') {
+          weekdaysBar.style.display = 'flex';
+        } else {
+          weekdaysBar.style.display = 'none';
+          state.diaSemana = 'TODOS';
+          document.querySelectorAll('#carteraWeekdaysBar .cartera-day-chip').forEach(d => {
+            d.classList.toggle('active', d.dataset.dia === 'TODOS');
+          });
+        }
         cargarCartera();
       });
+    });
+
+    // Sub-chips de Día Semanal (Lunes a Sábado)
+    document.querySelectorAll('#carteraWeekdaysBar .cartera-day-chip').forEach(dChip => {
+      dChip.addEventListener('click', () => {
+        document.querySelectorAll('#carteraWeekdaysBar .cartera-day-chip').forEach(d => d.classList.remove('active'));
+        dChip.classList.add('active');
+        state.diaSemana = dChip.dataset.dia;
+        cargarCartera();
+      });
+    });
+
+    // Lista desplegable de Días de Atraso (Todos, <= 7, >= 15, >= 30)
+    atrasoSelect?.addEventListener('change', () => {
+      state.estadoAtraso = atrasoSelect.value;
+      cargarCartera();
     });
 
     // Búsqueda con debounce
@@ -188,22 +257,14 @@
       clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
         state.search = val;
-        state.page = 1;
         cargarCartera();
-      }, 240);
+      }, 220);
     });
 
     searchClear?.addEventListener('click', () => {
       searchInput.value = '';
       searchClear.style.display = 'none';
       state.search = '';
-      state.page = 1;
-      cargarCartera();
-    });
-
-    atrasoFilter?.addEventListener('change', () => {
-      state.estadoAtraso = atrasoFilter.value;
-      state.page = 1;
       cargarCartera();
     });
 
@@ -211,19 +272,7 @@
       const [by, dir] = sortSelect.value.split(':');
       state.sortBy = by;
       state.sortDir = dir;
-      state.page = 1;
-      cargarCartera();
-    });
-
-    btnPrev?.addEventListener('click', () => {
-      if (state.page > 1) {
-        state.page--;
-        cargarCartera();
-      }
-    });
-
-    btnNext?.addEventListener('click', () => {
-      state.page++;
+      actualizarIndicadoresSortUI();
       cargarCartera();
     });
 
@@ -233,28 +282,62 @@
       tableBody.querySelectorAll('tr.selected-row').forEach(tr => tr.classList.remove('selected-row'));
     });
 
-    // Guardar cambio manual de Tipo de Pago
-    btnSaveTipoPago?.addEventListener('click', async () => {
+    // Controles del panel lateral: Lista por Convenio + Día de la semana
+    detConvenioSelect?.addEventListener('change', () => {
+      const val = detConvenioSelect.value;
+      detConvenioDiasWrap.style.display = val === 'SEMANAL' ? 'block' : 'none';
+      if (detConvenioFeedback) detConvenioFeedback.textContent = '';
+    });
+
+    document.querySelectorAll('#detConvenioDiasGrid .det-dia-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#detConvenioDiasGrid .det-dia-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.editingDiaSemana = btn.dataset.dia;
+        if (detConvenioFeedback) detConvenioFeedback.textContent = '';
+      });
+    });
+
+    // Guardar al instante también al marcar/desmarcar Crédito Promoción
+    detPromocionCheck?.addEventListener('change', () => {
+      if (detConvenioFeedback) detConvenioFeedback.textContent = '';
+    });
+
+    btnSaveConvenio?.addEventListener('click', async () => {
       if (!state.selectedItem) return;
-      const nuevoTipo = document.getElementById('detTipoPagoSelect').value;
-      btnSaveTipoPago.disabled = true;
+      const convenioTipo = detConvenioSelect.value;
+      const convenioDia = convenioTipo === 'SEMANAL' ? state.editingDiaSemana : '';
+      const creditoPromocion = Boolean(detPromocionCheck?.checked);
+      btnSaveConvenio.disabled = true;
       try {
-        const res = await fetch(`/api/cartera/${encodeURIComponent(state.selectedItem._id)}/tipo-pago`, {
+        const res = await fetch(`/api/cartera/${encodeURIComponent(state.selectedItem._id)}/convenio`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ tipoPago: nuevoTipo }),
+          body: JSON.stringify({ convenioTipo, convenioDia, creditoPromocion }),
         });
         const data = await res.json();
         if (data.ok && data.data) {
           state.selectedItem = data.data;
+          if (detConvenioFeedback) {
+            const partes = [];
+            if (convenioTipo) {
+              partes.push(`Convenio: ${CONVENIO_LABELS[convenioTipo]}${convenioDia ? ' · ' + DIA_LABELS[convenioDia] : ''}`);
+            }
+            if (creditoPromocion) {
+              partes.push('Crédito Promoción');
+            }
+            detConvenioFeedback.textContent = partes.length > 0
+              ? `✓ Guardado (${partes.join(' + ')})`
+              : '✓ Asignaciones removidas';
+          }
           await cargarCartera();
         } else {
-          alert(data.error || 'No se pudo actualizar el tipo de pago.');
+          alert(data.error || 'No se pudo guardar la asignación.');
         }
       } catch (err) {
-        alert('Error actualizando: ' + err.message);
+        alert('Error guardando asignación: ' + err.message);
       } finally {
-        btnSaveTipoPago.disabled = false;
+        btnSaveConvenio.disabled = false;
       }
     });
 
@@ -281,10 +364,12 @@
       if (!it) return;
       const msgInput = document.getElementById('messageInput');
       if (msgInput) {
+        const convTxt = it.convenioTipo
+          ? ` | Convenio: ${CONVENIO_LABELS[it.convenioTipo]}${it.convenioDia ? ' (' + DIA_LABELS[it.convenioDia] + ')' : ''}`
+          : '';
         msgInput.value =
-          `📊 *[${it.cartera}] ${it.nombre}* (Socio: ${it.socio} | Préstamo: ${it.prestamo}) — ` +
-          `Pago: ${TIPO_LABELS[it.tipoPago] || it.tipoPago} | Saldo: ${money(it.saldo)} | ` +
-          `Atraso: ${it.diasAtraso} días | Total a pagar: *${money(it.totalPago)}* | Tel: ${it.telefono || 'S/N'}`;
+          `📊 *[${it.cartera}] ${it.nombre}* (Socio: ${it.socio} | Préstamo: ${it.prestamo})${convTxt} — ` +
+          `Saldo: ${money(it.saldo)} | Atraso: ${it.diasAtraso} días | Total a pagar: *${money(it.totalPago)}* | Tel: ${it.telefono || 'S/N'}`;
         cerrarModal();
         msgInput.focus();
       }
@@ -295,13 +380,12 @@
       try {
         const params = new URLSearchParams({
           cartera: state.cartera,
-          tipoPago: state.tipoPago,
+          convenio: state.convenio,
+          diaSemana: state.diaSemana,
           estadoAtraso: state.estadoAtraso,
           search: state.search,
           sortBy: state.sortBy,
           sortDir: state.sortDir,
-          page: String(state.page),
-          limit: String(state.limit),
         });
 
         const res = await fetch(`/api/cartera?${params.toString()}`, { credentials: 'same-origin' });
@@ -311,7 +395,7 @@
           return;
         }
 
-        // Si en la primera apertura SO1 aún está vacía pero SO2 ya tiene créditos, saltar automáticamente a SO2
+        // Si en la primera apertura SO1 está vacía pero SO2 ya tiene datos, saltar a SO2
         if (!state.userChoseCartera && (data.items || []).length === 0 && Array.isArray(data.metas)) {
           const tieneActual = data.metas.some(m => m.cartera === state.cartera && m.totalCreditos > 0);
           const otra = state.cartera === 'SO1' ? 'SO2' : 'SO1';
@@ -324,19 +408,25 @@
         }
 
         state.items = data.items || [];
-        renderKPIs(data.stats, data.metas);
+        renderContadores(data.stats, data.metas);
         renderTabla(state.items);
-        renderPaginacion(data.pagination);
+        pageInfo.textContent = `Mostrando ${state.items.length.toLocaleString('es-MX')} créditos`;
       } catch (err) {
         tableBody.innerHTML = `<tr><td colspan="14" class="cartera-empty-cell">Error de conexión: ${escapeHtml(err.message)}</td></tr>`;
       }
     }
 
-    function renderKPIs(stats = {}, metas = []) {
-      const ct = stats.conteoTipos || {};
-      ['TODOS', 'DIARIO', 'SEMANAL', 'QUINCENAL', 'MENSUAL'].forEach(k => {
-        const el = document.getElementById(`cntTipo${k}`);
-        if (el) el.textContent = (ct[k] || 0).toLocaleString('es-MX');
+    function renderContadores(stats = {}, metas = []) {
+      const cc = stats.conteoConvenios || {};
+      ['TODOS', 'DIARIO', 'SEMANAL', 'QUINCENAL', 'MENSUAL', 'PROMOCION'].forEach(k => {
+        const el = document.getElementById(`cntConv${k}`);
+        if (el) el.textContent = (cc[k] || 0).toLocaleString('es-MX');
+      });
+
+      const cd = stats.conteoDiasSemanal || {};
+      ['TODOS', 'LUNES', 'MARTES', 'MIERCOLES', 'JUEVES', 'VIERNES', 'SABADO'].forEach(d => {
+        const el = document.getElementById(`cntDia${d}`);
+        if (el) el.textContent = (cd[d] || 0).toLocaleString('es-MX');
       });
 
       const corteEl = document.getElementById('carteraCorteInfo');
@@ -361,15 +451,21 @@
 
       tableBody.innerHTML = items.map(it => {
         const soClass = it.cartera === 'SO1' ? 'so1' : 'so2';
-        const atrasoClass = it.diasAtraso <= 0 ? 'atraso-ok' : (it.diasAtraso <= 30 ? 'atraso-warn' : 'atraso-crit');
+        const atrasoClass = it.diasAtraso <= 0 ? 'atraso-ok' : (it.diasAtraso <= 29 ? 'atraso-warn' : 'atraso-crit');
         const isSelected = state.selectedItem && String(state.selectedItem._id) === String(it._id);
+        const convTag = it.convenioTipo
+          ? `<span class="conv-inline-tag">${escapeHtml(CONVENIO_LABELS[it.convenioTipo] || it.convenioTipo)}${it.convenioDia ? ' · ' + escapeHtml(DIA_LABELS[it.convenioDia] || it.convenioDia) : ''}</span>`
+          : '';
+        const promoTag = it.creditoPromocion
+          ? `<span class="conv-inline-tag">Créd. Promoción</span>`
+          : '';
 
         return `
           <tr data-id="${it._id}" class="${isSelected ? 'selected-row' : ''}">
             <td><span class="cartera-badge-so ${soClass}">${escapeHtml(it.cartera)}</span></td>
             <td>${escapeHtml(it.socio)}</td>
             <td><code>${escapeHtml(it.prestamo)}</code></td>
-            <td class="cartera-cell-nombre" title="${escapeHtml(it.nombre)}">${escapeHtml(it.nombre)}</td>
+            <td class="cartera-cell-nombre" title="${escapeHtml(it.nombre)}">${escapeHtml(it.nombre)}${convTag}${promoTag}</td>
             <td class="num"><strong>${money(it.saldo)}</strong></td>
             <td class="num"><span class="atraso-pill ${atrasoClass}">${it.diasAtraso}</span></td>
             <td class="num">${money(it.capitalVencido)}</td>
@@ -397,6 +493,8 @@
 
     function mostrarDetalle(it) {
       state.selectedItem = it;
+      if (detConvenioFeedback) detConvenioFeedback.textContent = '';
+
       const badge = document.getElementById('detCarteraBadge');
       badge.textContent = it.cartera;
       badge.className = `cartera-badge-so ${it.cartera === 'SO1' ? 'so1' : 'so2'}`;
@@ -407,18 +505,26 @@
       document.getElementById('detTotalPago').textContent = money(it.totalPago);
       document.getElementById('detAtraso').textContent = `${it.diasAtraso} días`;
       document.getElementById('detUltimoAbono').textContent = it.ultimoAbono || '—';
-      document.getElementById('detTipoPagoSelect').value = it.tipoPago || 'MENSUAL';
+
+      const cTipo = it.convenioTipo || '';
+      const cDia = it.convenioDia || 'LUNES';
+      state.editingDiaSemana = cDia;
+      if (detConvenioSelect) detConvenioSelect.value = cTipo;
+      if (detPromocionCheck) detPromocionCheck.checked = Boolean(it.creditoPromocion);
+      if (detConvenioDiasWrap) detConvenioDiasWrap.style.display = cTipo === 'SEMANAL' ? 'block' : 'none';
+      document.querySelectorAll('#detConvenioDiasGrid .det-dia-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.dia === cDia);
+      });
 
       const rows = [
-        ['Fecha otorgamiento', it.fechaOtorgamiento || '—'],
-        ['Fecha vencimiento', it.fechaVencimiento || '—'],
-        ['Monto original', money(it.monto)],
-        ['Amortizaciones (Imp amort)', String(it.numAmortizaciones || 0)],
-        ['Vencido', money(it.montoVencido)],
         ['Capital vencido', money(it.capitalVencido)],
         ['Interés normal', money(it.interes)],
         ['Interés moratorio', money(it.moratorio)],
         ['I.V.A.', money(it.iva)],
+        ['Monto original', money(it.monto)],
+        ['Fecha otorgamiento', it.fechaOtorgamiento || '—'],
+        ['Fecha vencimiento', it.fechaVencimiento || '—'],
+        ['Amortizaciones', String(it.numAmortizaciones || 0)],
         ['Teléfono', it.telefono || '—'],
         ['Dirección', it.direccion || '—'],
       ];
@@ -430,20 +536,6 @@
       detailDrawer.style.display = 'flex';
     }
 
-    function renderPaginacion(p = {}) {
-      const total = p.total || 0;
-      const page = p.page || 1;
-      const totalPages = p.totalPages || 1;
-      const start = total === 0 ? 0 : (page - 1) * (p.limit || 50) + 1;
-      const end = Math.min(total, page * (p.limit || 50));
-
-      pageInfo.textContent = `Mostrando ${start}–${end} de ${total.toLocaleString('es-MX')} créditos`;
-      pageNum.textContent = `Página ${page} / ${totalPages}`;
-      btnPrev.disabled = page <= 1;
-      btnNext.disabled = page >= totalPages;
-    }
-
-    // Escuchar actualizaciones en tiempo real si un servidor SO1/SO2 sincroniza un nuevo Excel
     window.CarteraModule = {
       abrir: abrirModal,
       recargarSiAbierto: () => {
@@ -454,4 +546,3 @@
     };
   });
 })();
-

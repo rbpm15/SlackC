@@ -10,7 +10,7 @@
         <div class="cartera-logo-badge">📊</div>
         <div>
           <h2 class="cartera-title">Base de Cartera <span id="carteraActiveBadge" class="cartera-pill">SO1</span></h2>
-          <p class="cartera-subtitle" id="carteraCorteInfo">Consulta rápida de socios, saldos, atrasos y frecuencia de pago</p>
+          <p class="cartera-subtitle" id="carteraCorteInfo">Consulta rápida de socios, saldos, atrasos y listas por convenio</p>
         </div>
       </div>
       <div class="cartera-header-actions">
@@ -47,7 +47,7 @@
         </div>
       </div>
       <div class="cartera-upload-hint" id="carteraUploadStatus">
-        💡 También puedes automatizar el envío desde tus 2 servidores (SO1 y SO2) usando los scripts en <code>scripts/sync_cartera/</code>.
+        💡 Los socios que agregues a Listas por Convenio se conservan automáticamente aunque subas un nuevo Excel actualizado.
       </div>
     </div>
 
@@ -62,15 +62,28 @@
 
         <div class="cartera-divider-v"></div>
 
-        <!-- Filtro por Tipo de Pago -->
-        <div class="cartera-chips-group" id="carteraTipoPagoTabs">
-          <span class="cartera-filter-tag">Pago:</span>
-          <button type="button" class="cartera-chip active" data-tipo="TODOS">Todos <b id="cntTipoTODOS">0</b></button>
-          <button type="button" class="cartera-chip" data-tipo="DIARIO">Diaria <b id="cntTipoDIARIO">0</b></button>
-          <button type="button" class="cartera-chip" data-tipo="SEMANAL">Semanal <b id="cntTipoSEMANAL">0</b></button>
-          <button type="button" class="cartera-chip" data-tipo="QUINCENAL">Quincenal <b id="cntTipoQUINCENAL">0</b></button>
-          <button type="button" class="cartera-chip" data-tipo="MENSUAL">Mensual <b id="cntTipoMENSUAL">0</b></button>
+        <!-- Listas por Convenio + Crédito Promoción -->
+        <div class="cartera-chips-group" id="carteraConvenioTabs">
+          <span class="cartera-filter-tag">Convenio:</span>
+          <button type="button" class="cartera-chip active" data-conv="TODOS">Base General <b id="cntConvTODOS">0</b></button>
+          <button type="button" class="cartera-chip" data-conv="DIARIO">Diario <b id="cntConvDIARIO">0</b></button>
+          <button type="button" class="cartera-chip" data-conv="SEMANAL">Semanal <b id="cntConvSEMANAL">0</b></button>
+          <button type="button" class="cartera-chip" data-conv="QUINCENAL">Quincenal <b id="cntConvQUINCENAL">0</b></button>
+          <button type="button" class="cartera-chip" data-conv="MENSUAL">Mensual / Cada 30 días <b id="cntConvMENSUAL">0</b></button>
+          <button type="button" class="cartera-chip" data-conv="PROMOCION">Crédito Promoción <b id="cntConvPROMOCION">0</b></button>
         </div>
+      </div>
+
+      <!-- Sub-barra de días cuando se selecciona SEMANAL -->
+      <div class="cartera-weekdays-bar" id="carteraWeekdaysBar" style="display: none;">
+        <span class="cartera-filter-tag">Día semanal:</span>
+        <button type="button" class="cartera-day-chip active" data-dia="TODOS">Todos <b id="cntDiaTODOS">0</b></button>
+        <button type="button" class="cartera-day-chip" data-dia="LUNES">Lunes <b id="cntDiaLUNES">0</b></button>
+        <button type="button" class="cartera-day-chip" data-dia="MARTES">Martes <b id="cntDiaMARTES">0</b></button>
+        <button type="button" class="cartera-day-chip" data-dia="MIERCOLES">Miércoles <b id="cntDiaMIERCOLES">0</b></button>
+        <button type="button" class="cartera-day-chip" data-dia="JUEVES">Jueves <b id="cntDiaJUEVES">0</b></button>
+        <button type="button" class="cartera-day-chip" data-dia="VIERNES">Viernes <b id="cntDiaVIERNES">0</b></button>
+        <button type="button" class="cartera-day-chip" data-dia="SABADO">Sábado <b id="cntDiaSABADO">0</b></button>
       </div>
 
       <div class="cartera-filters-bottom">
@@ -78,48 +91,53 @@
           <svg viewBox="0 0 20 20" fill="currentColor" width="15" height="15">
             <path fill-rule="evenodd" d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z" />
           </svg>
-          <input type="text" id="carteraSearchInput" placeholder="Buscar por nombre del socio, número de socio, préstamo, teléfono o localidad..." autocomplete="off" />
+          <input type="text" id="carteraSearchInput" placeholder="Buscar por nombre del socio, número de socio, préstamo, teléfono o dirección..." autocomplete="off" />
           <button type="button" id="carteraSearchClear" class="cartera-search-clear" style="display:none;" title="Limpiar">&times;</button>
         </div>
 
-        <select id="carteraAtrasoFilter" class="cartera-select" title="Filtrar por estado de atraso">
+        <!-- Lista desplegable de Días de Atraso -->
+        <select id="carteraAtrasoSelect" class="cartera-select" title="Filtrar por días de atraso">
           <option value="TODOS">Atraso: Todos</option>
-          <option value="CON_ATRASO">Con atraso (&gt; 0 días)</option>
-          <option value="MORA_CRITICA">Mora mayor (&gt; 30 días)</option>
-          <option value="VENCIDOS">Con Capital Vencido</option>
-          <option value="AL_CORRIENTE">Al corriente (0 días)</option>
+          <option value="LTE_7">Atraso: &lt;= 7 días</option>
+          <option value="GTE_15">Atraso: &gt;= 15 días</option>
+          <option value="GTE_30">Atraso: &gt;= 30 días</option>
         </select>
 
         <select id="carteraSortSelect" class="cartera-select" title="Ordenar resultados">
-          <option value="diasAtraso:desc">Orden: Mayor atraso</option>
-          <option value="totalPago:desc">Orden: Mayor total pago</option>
-          <option value="saldo:desc">Orden: Mayor saldo</option>
+          <option value="diasAtraso:desc">Orden: Atraso (Mayor a menor)</option>
+          <option value="diasAtraso:asc">Orden: Atraso (Menor a mayor)</option>
+          <option value="moratorio:asc">Orden: Moratorio (Menor a mayor)</option>
+          <option value="moratorio:desc">Orden: Moratorio (Mayor a menor)</option>
+          <option value="capitalVencido:asc">Orden: Capital Venc. (Menor a mayor)</option>
+          <option value="capitalVencido:desc">Orden: Capital Venc. (Mayor a menor)</option>
+          <option value="totalPago:desc">Orden: Total Pago (Mayor a menor)</option>
+          <option value="saldo:desc">Orden: Saldo (Mayor a menor)</option>
           <option value="nombre:asc">Orden: Nombre (A - Z)</option>
           <option value="socio:asc">Orden: N° Socio</option>
         </select>
       </div>
     </div>
 
-    <!-- Cuerpo: Tabla + Ficha lateral opcional -->
+    <!-- Cuerpo: Tabla continua + Ficha lateral -->
     <div class="cartera-content-area">
       <div class="cartera-table-container">
-        <table class="cartera-table">
+        <table class="cartera-table" id="carteraMainTable">
           <thead>
             <tr>
-              <th>Cartera</th>
-              <th>Socio</th>
-              <th>Prestamo</th>
-              <th>Nombre</th>
-              <th class="num">Saldo</th>
-              <th class="num">Atraso</th>
-              <th class="num">Capital Venc.</th>
-              <th class="num">Interes</th>
-              <th class="num">Moratorio</th>
-              <th class="num">I.V.A.</th>
-              <th class="num">Total Pago</th>
-              <th>Ultimo Abono</th>
-              <th>Dirección</th>
-              <th>Telefono</th>
+              <th class="sortable" data-sort="cartera" data-default-dir="asc">Cartera <span class="sort-arrow"></span></th>
+              <th class="sortable" data-sort="socio" data-default-dir="asc">Socio <span class="sort-arrow"></span></th>
+              <th class="sortable" data-sort="prestamo" data-default-dir="asc">Prestamo <span class="sort-arrow"></span></th>
+              <th class="sortable" data-sort="nombre" data-default-dir="asc">Nombre <span class="sort-arrow"></span></th>
+              <th class="num sortable" data-sort="saldo" data-default-dir="desc">Saldo <span class="sort-arrow"></span></th>
+              <th class="num sortable active-sort" data-sort="diasAtraso" data-default-dir="desc">Atraso <span class="sort-arrow">▼</span></th>
+              <th class="num sortable" data-sort="capitalVencido" data-default-dir="asc">Capital Venc. <span class="sort-arrow"></span></th>
+              <th class="num sortable" data-sort="interes" data-default-dir="asc">Interes <span class="sort-arrow"></span></th>
+              <th class="num sortable" data-sort="moratorio" data-default-dir="asc">Moratorio <span class="sort-arrow"></span></th>
+              <th class="num sortable" data-sort="iva" data-default-dir="asc">I.V.A. <span class="sort-arrow"></span></th>
+              <th class="num sortable" data-sort="totalPago" data-default-dir="desc">Total Pago <span class="sort-arrow"></span></th>
+              <th class="sortable" data-sort="ultimoAbono" data-default-dir="desc">Ultimo Abono <span class="sort-arrow"></span></th>
+              <th class="sortable" data-sort="direccion" data-default-dir="asc">Dirección <span class="sort-arrow"></span></th>
+              <th class="sortable" data-sort="telefono" data-default-dir="asc">Telefono <span class="sort-arrow"></span></th>
             </tr>
           </thead>
           <tbody id="carteraTableBody">
@@ -128,7 +146,7 @@
         </table>
       </div>
 
-      <!-- Ficha lateral de detalle al seleccionar un crédito -->
+      <!-- Ficha lateral de detalle y asignación a Lista por Convenio -->
       <aside class="cartera-detail-drawer" id="carteraDetailDrawer" style="display: none;">
         <div class="cartera-detail-hdr">
           <div>
@@ -140,6 +158,40 @@
         </div>
 
         <div class="cartera-detail-body">
+          <!-- Sección: Agregar a Lista por Convenio -->
+          <div class="det-convenio-card">
+            <label for="detConvenioSelect">📋 Lista por Convenio</label>
+            <select id="detConvenioSelect" class="cartera-select" style="width:100%;">
+              <option value="">— Sin convenio asignado —</option>
+              <option value="DIARIO">Diario</option>
+              <option value="SEMANAL">Semanal (elegir día)</option>
+              <option value="QUINCENAL">Quincenal</option>
+              <option value="MENSUAL">Mensual o cada 30 días</option>
+            </select>
+
+            <div id="detConvenioDiasWrap" class="det-dias-wrap" style="display:none;">
+              <span>Día de pago semanal:</span>
+              <div class="det-dias-grid" id="detConvenioDiasGrid">
+                <button type="button" class="det-dia-btn active" data-dia="LUNES">Lunes</button>
+                <button type="button" class="det-dia-btn" data-dia="MARTES">Martes</button>
+                <button type="button" class="det-dia-btn" data-dia="MIERCOLES">Miércoles</button>
+                <button type="button" class="det-dia-btn" data-dia="JUEVES">Jueves</button>
+                <button type="button" class="det-dia-btn" data-dia="VIERNES">Viernes</button>
+                <button type="button" class="det-dia-btn" data-dia="SABADO">Sábado</button>
+              </div>
+            </div>
+
+            <label class="det-promo-check">
+              <input type="checkbox" id="detPromocionCheck" />
+              <span>Marcar para <strong>Crédito Promoción</strong></span>
+            </label>
+
+            <button type="button" class="cartera-btn-primary" id="btnSaveConvenio" style="width:100%; margin-top:8px;">
+              Guardar Asignación
+            </button>
+            <div id="detConvenioFeedback" class="det-conv-feedback"></div>
+          </div>
+
           <div class="det-highlight-grid">
             <div class="det-box">
               <span>Saldo Actual</span>
@@ -159,20 +211,6 @@
             </div>
           </div>
 
-          <div class="det-field-row">
-            <label for="detTipoPagoSelect">Tipo de Pago (Frecuencia)</label>
-            <div style="display:flex; gap:6px;">
-              <select id="detTipoPagoSelect" class="cartera-select" style="flex:1;">
-                <option value="DIARIO">Diaria</option>
-                <option value="SEMANAL">Semanal</option>
-                <option value="QUINCENAL">Quincenal</option>
-                <option value="MENSUAL">Mensual</option>
-                <option value="OTRO">Otro</option>
-              </select>
-              <button type="button" class="cartera-btn-primary" id="btnSaveTipoPago">Guardar</button>
-            </div>
-          </div>
-
           <div class="det-list" id="detBreakdownList"></div>
         </div>
 
@@ -187,16 +225,11 @@
       </aside>
     </div>
 
-    <!-- Pie de paginación -->
+    <!-- Pie informativo (lista continua sin páginas) -->
     <div class="cartera-footer">
-      <div class="cartera-page-info" id="carteraPageInfo">Mostrando 0 de 0 créditos</div>
-      <div class="cartera-pagination">
-        <button type="button" class="cartera-page-btn" id="btnCarteraPrev" disabled>← Anterior</button>
-        <span class="cartera-page-num" id="carteraPageNum">Página 1 / 1</span>
-        <button type="button" class="cartera-page-btn" id="btnCarteraNext" disabled>Siguiente →</button>
-      </div>
+      <div class="cartera-page-info" id="carteraPageInfo">Mostrando 0 créditos</div>
+      <div class="cartera-footer-tip">💡 Haz clic en el título de cualquier columna para ordenar, o en una fila para asignarla a un convenio.</div>
     </div>
 
   </div>
 </div>
-

@@ -3,10 +3,15 @@
 const XLSX = require('xlsx');
 const CarteraItem = require('../models/CarteraItem');
 const CarteraMeta = require('../models/CarteraMeta');
+const CarteraAsignacion = require('../models/CarteraAsignacion');
 
 function limpiarTextoCelda(val) {
   if (val === null || val === undefined) return '';
   return String(val).replace(/^'+/, '').replace(/\s+/g, ' ').trim();
+}
+
+function normalizarClave(val) {
+  return limpiarTextoCelda(val).replace(/[-\s]+$/g, '').toUpperCase();
 }
 
 function parsearNumero(val) {
@@ -193,14 +198,51 @@ async function importarExcelCartera({ buffer, filePath, filename = '', carteraFo
   const idxTelefono = findCol(h => h.includes('telef') || h.includes('teléf') || h.includes('cel'));
   const idxTipoPago = findCol(h => h.includes('frecuencia') || h.includes('periodicidad') || h.includes('tipo pago') || h.includes('tipo de pago') || h.includes('modalidad'));
 
-  // Preservar clasificaciones manuales previas de esta cartera
-  const manualDocs = await CarteraItem.find(
-    { cartera, tipoPagoManual: true },
-    { socio: 1, prestamo: 1, tipoPago: 1 }
-  ).lean();
+  // Preservar clasificaciones manuales, convenios y Crédito Promoción al subir una nueva versión del Excel
+  const [prevItems, prevAsignaciones] = await Promise.all([
+    CarteraItem.find(
+      {
+        cartera,
+        $or: [
+          { tipoPagoManual: true },
+          { convenioTipo: { $nin: ['', null] } },
+          { creditoPromocion: true },
+        ],
+      },
+      { socio: 1, prestamo: 1, tipoPago: 1, tipoPagoManual: 1, convenioTipo: 1, convenioDia: 1, creditoPromocion: 1 }
+    ).lean(),
+    CarteraAsignacion.find({ cartera }).lean(),
+  ]);
+
   const manualMap = new Map();
-  manualDocs.forEach(doc => {
-    manualMap.set(`${doc.socio}||${doc.prestamo}`, doc.tipoPago);
+  const asignacionMap = new Map(); // clave: socioNorm||prestamoNorm y también fallback por prestamoNorm
+
+  prevItems.forEach(doc => {
+    const sNorm = normalizarClave(doc.socio);
+    const pNorm = normalizarClave(doc.prestamo);
+    if (doc.tipoPagoManual) {
+      manualMap.set(`${sNorm}||${pNorm}`, doc.tipoPago);
+    }
+    if (doc.convenioTipo || doc.creditoPromocion) {
+      const info = {
+        convenioTipo: doc.convenioTipo || '',
+        convenioDia: doc.convenioDia || '',
+        creditoPromocion: Boolean(doc.creditoPromocion),
+      };
+      asignacionMap.set(`${sNorm}||${pNorm}`, info);
+      if (pNorm) asignacionMap.set(`P::${pNorm}`, info);
+    }
+  });
+
+  // CarteraAsignacion tiene prioridad como respaldo permanente
+  prevAsignaciones.forEach(asig => {
+    const info = {
+      convenioTipo: asig.convenioTipo || '',
+      convenioDia: asig.convenioDia || '',
+      creditoPromocion: Boolean(asig.creditoPromocion),
+    };
+    asignacionMap.set(`${asig.socioNorm}||${asig.prestamoNorm}`, info);
+    if (asig.prestamoNorm) asignacionMap.set(`P::${asig.prestamoNorm}`, info);
   });
 
   const itemsParsed = [];
@@ -241,11 +283,15 @@ async function importarExcelCartera({ buffer, filePath, filename = '', carteraFo
     const telefono = idxTelefono !== -1 ? limpiarTextoCelda(r[idxTelefono]) : '';
     const textoTipoExplicito = idxTipoPago !== -1 ? r[idxTipoPago] : '';
 
-    const key = `${socio}||${prestamo}`;
-    const tieneManual = manualMap.has(key);
+    const sNorm = normalizarClave(socio);
+    const pNorm = normalizarClave(prestamo);
+    const normKey = `${sNorm}||${pNorm}`;
+    const tieneManual = manualMap.has(normKey);
     const tipoPago = tieneManual
-      ? manualMap.get(key)
+      ? manualMap.get(normKey)
       : calcularTipoPago(fOtorg.date, fVenc.date, numAmortizaciones, textoTipoExplicito);
+
+    const asigPrev = asignacionMap.get(normKey) || (pNorm ? asignacionMap.get(`P::${pNorm}`) : null);
 
     conteoPorTipoPago[tipoPago] = (conteoPorTipoPago[tipoPago] || 0) + 1;
     sumaMonto += monto;
@@ -279,6 +325,9 @@ async function importarExcelCartera({ buffer, filePath, filename = '', carteraFo
       telefono,
       tipoPago,
       tipoPagoManual: tieneManual,
+      convenioTipo: asigPrev ? asigPrev.convenioTipo : '',
+      convenioDia: asigPrev ? asigPrev.convenioDia : '',
+      creditoPromocion: asigPrev ? Boolean(asigPrev.creditoPromocion) : false,
     });
   }
 
@@ -286,7 +335,7 @@ async function importarExcelCartera({ buffer, filePath, filename = '', carteraFo
     throw new Error('No se encontraron registros válidos de préstamos en el archivo.');
   }
 
-  // Reemplazo limpio y eficiente de la cartera (SO1 o SO2) mediante transacción lógica:
+  // Reemplazo limpio y eficiente de la cartera (SO1 o SO2) preservando convenios y Crédito Promoción:
   // 1) Upsert masivo por lotes de 500
   const BATCH_SIZE = 500;
   for (let i = 0; i < itemsParsed.length; i += BATCH_SIZE) {
@@ -399,5 +448,6 @@ async function recalcularMetaCartera(cartera) {
 module.exports = {
   importarExcelCartera,
   recalcularMetaCartera,
+  normalizarClave,
 };
 

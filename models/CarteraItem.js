@@ -57,6 +57,27 @@ const CarteraItemSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+
+    // Listas por Convenio: '' | 'DIARIO' | 'SEMANAL' | 'QUINCENAL' | 'MENSUAL'
+    convenioTipo: {
+      type: String,
+      enum: ['', 'DIARIO', 'SEMANAL', 'QUINCENAL', 'MENSUAL'],
+      default: '',
+      index: true,
+    },
+    // Subdivisión de días cuando convenioTipo === 'SEMANAL'
+    convenioDia: {
+      type: String,
+      enum: ['', 'LUNES', 'MARTES', 'MIERCOLES', 'JUEVES', 'VIERNES', 'SABADO'],
+      default: '',
+      index: true,
+    },
+    // Categoría Crédito Promoción
+    creditoPromocion: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
   },
   {
     timestamps: true,

@@ -5,14 +5,14 @@ const multer = require('multer');
 const jwt = require('jsonwebtoken');
 const CarteraItem = require('../models/CarteraItem');
 const CarteraMeta = require('../models/CarteraMeta');
-const { importarExcelCartera, recalcularMetaCartera } = require('../services/carteraService');
+const CarteraAsignacion = require('../models/CarteraAsignacion');
+const { importarExcelCartera, recalcularMetaCartera, normalizarClave } = require('../services/carteraService');
 
 const router = Router();
 
-// Multer en memoria para procesar Excels (.xlsx / .xls) al vuelo sin ensuciar disco
 const uploadExcel = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 25 * 1024 * 1024 }, // 25 MB máx
+  limits: { fileSize: 25 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     const ok = /\.(xlsx|xls|csv)$/i.test(file.originalname || '');
     if (!ok) return cb(new Error('Solo se permiten archivos Excel (.xlsx, .xls)'));
@@ -20,7 +20,6 @@ const uploadExcel = multer({
   },
 });
 
-// Middleware híbrido: acepta sesión web normal (cookie slacia_auth) O API Key (x-cartera-key) desde servidores SO1/SO2
 function requireCarteraAuth(req, res, next) {
   const syncKey = process.env.CARTERA_SYNC_KEY || 'SlacIA_Cartera_Sync_2026';
   const providedKey = req.headers['x-cartera-key'];
@@ -49,46 +48,47 @@ function escapeRegex(str) {
   return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-// GET /api/cartera — consulta paginada, filtrada y con resumen KPI instantáneo
+const VALID_CONVENIOS = ['DIARIO', 'SEMANAL', 'QUINCENAL', 'MENSUAL'];
+const VALID_DIAS = ['LUNES', 'MARTES', 'MIERCOLES', 'JUEVES', 'VIERNES', 'SABADO'];
+
+// GET /api/cartera — lista completa sin paginación, con filtros de atraso, convenios y ordenamiento por cualquier columna
 router.get('/', async (req, res) => {
   try {
     const {
       cartera = 'SO1',
-      tipoPago = 'TODOS',
+      convenio = 'TODOS',
+      diaSemana = 'TODOS',
       estadoAtraso = 'TODOS',
       search = '',
       sortBy = 'diasAtraso',
       sortDir = 'desc',
-      page = '1',
-      limit = '50',
     } = req.query;
 
-    const match = {};
+    const baseMatch = {};
     const cUpper = String(cartera).toUpperCase();
     if (cUpper === 'SO1' || cUpper === 'SO2') {
-      match.cartera = cUpper;
-    }
-
-    const tpUpper = String(tipoPago).toUpperCase();
-    if (['DIARIO', 'SEMANAL', 'QUINCENAL', 'MENSUAL', 'OTRO'].includes(tpUpper)) {
-      match.tipoPago = tpUpper;
+      baseMatch.cartera = cUpper;
     }
 
     const eaUpper = String(estadoAtraso).toUpperCase();
-    if (eaUpper === 'CON_ATRASO') {
-      match.diasAtraso = { $gt: 0 };
+    if (eaUpper === 'GTE_30' || eaUpper === 'MORA_CRITICA') {
+      baseMatch.diasAtraso = { $gte: 30 };
+    } else if (eaUpper === 'GTE_15') {
+      baseMatch.diasAtraso = { $gte: 15 };
+    } else if (eaUpper === 'LTE_7') {
+      baseMatch.diasAtraso = { $lte: 7 };
+    } else if (eaUpper === 'CON_ATRASO') {
+      baseMatch.diasAtraso = { $gt: 0 };
     } else if (eaUpper === 'SIN_ATRASO' || eaUpper === 'AL_CORRIENTE') {
-      match.diasAtraso = { $lte: 0 };
+      baseMatch.diasAtraso = { $lte: 0 };
     } else if (eaUpper === 'VENCIDOS') {
-      match.capitalVencido = { $gt: 0 };
-    } else if (eaUpper === 'MORA_CRITICA') {
-      match.diasAtraso = { $gt: 30 };
+      baseMatch.capitalVencido = { $gt: 0 };
     }
 
     const q = String(search || '').trim();
     if (q) {
       const rx = new RegExp(escapeRegex(q), 'i');
-      match.$or = [
+      baseMatch.$or = [
         { nombre: rx },
         { socio: rx },
         { prestamo: rx },
@@ -97,84 +97,92 @@ router.get('/', async (req, res) => {
       ];
     }
 
-    const pageNum = Math.max(1, parseInt(page, 10) || 1);
-    const limitNum = Math.min(200, Math.max(10, parseInt(limit, 10) || 50));
-    const skip = (pageNum - 1) * limitNum;
+    const match = { ...baseMatch };
+    const convUpper = String(convenio).toUpperCase();
+    const diaUpper = String(diaSemana).toUpperCase();
+
+    if (convUpper === 'PROMOCION') {
+      match.creditoPromocion = true;
+    } else if (VALID_CONVENIOS.includes(convUpper)) {
+      match.convenioTipo = convUpper;
+      if (convUpper === 'SEMANAL' && VALID_DIAS.includes(diaUpper)) {
+        match.convenioDia = diaUpper;
+      }
+    }
 
     const allowedSorts = {
-      diasAtraso: 'diasAtraso',
-      saldo: 'saldo',
-      totalPago: 'totalPago',
-      monto: 'monto',
-      capitalVencido: 'capitalVencido',
-      moratorio: 'moratorio',
-      nombre: 'nombre',
+      cartera: 'cartera',
       socio: 'socio',
+      prestamo: 'prestamo',
+      nombre: 'nombre',
+      saldo: 'saldo',
+      diasAtraso: 'diasAtraso',
+      capitalVencido: 'capitalVencido',
+      interes: 'interes',
+      moratorio: 'moratorio',
+      iva: 'iva',
+      totalPago: 'totalPago',
+      ultimoAbono: 'ultimoAbonoDate',
+      direccion: 'direccion',
+      telefono: 'telefono',
+      monto: 'monto',
     };
     const sortField = allowedSorts[sortBy] || 'diasAtraso';
     const dir = String(sortDir).toLowerCase() === 'asc' ? 1 : -1;
     const sortObj = { [sortField]: dir, _id: 1 };
 
-    // Match base (solo cartera + búsqueda + atraso, sin tipoPago) para contar chips de tipoPago dinámicamente
-    const matchSinTipo = { ...match };
-    delete matchSinTipo.tipoPago;
-
-    const [items, totalFiltrados, statsAgg, tiposAgg, metas] = await Promise.all([
-      CarteraItem.find(match).sort(sortObj).skip(skip).limit(limitNum).lean(),
-      CarteraItem.countDocuments(match),
+    const [items, totalBase, convAgg, diasAgg, promoCount, metas] = await Promise.all([
+      CarteraItem.find(match).sort(sortObj).lean(),
+      CarteraItem.countDocuments(baseMatch),
       CarteraItem.aggregate([
-        { $match: match },
-        {
-          $group: {
-            _id: null,
-            sumaMonto: { $sum: '$monto' },
-            sumaSaldo: { $sum: '$saldo' },
-            sumaCapitalVencido: { $sum: '$capitalVencido' },
-            sumaMoratorio: { $sum: '$moratorio' },
-            sumaTotalPago: { $sum: '$totalPago' },
-          },
-        },
+        { $match: { ...baseMatch, convenioTipo: { $in: VALID_CONVENIOS } } },
+        { $group: { _id: '$convenioTipo', count: { $sum: 1 } } },
       ]),
       CarteraItem.aggregate([
-        { $match: matchSinTipo },
-        { $group: { _id: '$tipoPago', count: { $sum: 1 } } },
+        { $match: { ...baseMatch, convenioTipo: 'SEMANAL' } },
+        { $group: { _id: '$convenioDia', count: { $sum: 1 } } },
       ]),
+      CarteraItem.countDocuments({ ...baseMatch, creditoPromocion: true }),
       CarteraMeta.find().sort({ cartera: 1 }).lean(),
     ]);
 
-    const conteoTipos = { TODOS: 0, DIARIO: 0, SEMANAL: 0, QUINCENAL: 0, MENSUAL: 0, OTRO: 0 };
-    tiposAgg.forEach(t => {
-      if (t._id && conteoTipos[t._id] !== undefined) {
-        conteoTipos[t._id] = t.count;
+    const conteoConvenios = {
+      TODOS: totalBase,
+      DIARIO: 0,
+      SEMANAL: 0,
+      QUINCENAL: 0,
+      MENSUAL: 0,
+      PROMOCION: promoCount,
+    };
+    convAgg.forEach(c => {
+      if (c._id && conteoConvenios[c._id] !== undefined) {
+        conteoConvenios[c._id] = c.count;
       }
-      conteoTipos.TODOS += t.count;
     });
 
-    const kpi = statsAgg[0] || {
-      sumaMonto: 0,
-      sumaSaldo: 0,
-      sumaCapitalVencido: 0,
-      sumaMoratorio: 0,
-      sumaTotalPago: 0,
+    const conteoDiasSemanal = {
+      TODOS: conteoConvenios.SEMANAL,
+      LUNES: 0,
+      MARTES: 0,
+      MIERCOLES: 0,
+      JUEVES: 0,
+      VIERNES: 0,
+      SABADO: 0,
     };
+    diasAgg.forEach(d => {
+      if (d._id && conteoDiasSemanal[d._id] !== undefined) {
+        conteoDiasSemanal[d._id] = d.count;
+      }
+    });
 
     res.json({
       ok: true,
       items,
-      pagination: {
-        page: pageNum,
-        limit: limitNum,
-        total: totalFiltrados,
-        totalPages: Math.max(1, Math.ceil(totalFiltrados / limitNum)),
-      },
+      total: items.length,
       stats: {
-        totalCreditos: totalFiltrados,
-        sumaMonto: kpi.sumaMonto,
-        sumaSaldo: kpi.sumaSaldo,
-        sumaCapitalVencido: kpi.sumaCapitalVencido,
-        sumaMoratorio: kpi.sumaMoratorio,
-        sumaTotalPago: kpi.sumaTotalPago,
-        conteoTipos,
+        totalCreditos: items.length,
+        conteoConvenios,
+        conteoDiasSemanal,
       },
       metas,
     });
@@ -184,7 +192,7 @@ router.get('/', async (req, res) => {
   }
 });
 
-// POST /api/cartera/upload — subida manual desde UI o sincronización automática desde servidores SO1 y SO2
+// POST /api/cartera/upload — subida manual o sincronización automática desde servidores SO1 y SO2
 router.post('/upload', (req, res) => {
   uploadExcel.single('file')(req, res, async (err) => {
     if (err) {
@@ -225,7 +233,72 @@ router.post('/upload', (req, res) => {
   });
 });
 
-// PATCH /api/cartera/:id/tipo-pago — reclasificar tipo de pago manualmente (DIARIO, SEMANAL, QUINCENAL, MENSUAL)
+// PATCH /api/cartera/:id/convenio — agregar/mover/quitar un crédito en Listas por Convenio y/o Crédito Promoción
+router.patch('/:id/convenio', async (req, res) => {
+  try {
+    const existing = await CarteraItem.findById(req.params.id).lean();
+    if (!existing) return res.status(404).json({ ok: false, error: 'Registro no encontrado.' });
+
+    const rawTipo = req.body?.convenioTipo !== undefined
+      ? String(req.body.convenioTipo || '').toUpperCase().trim()
+      : (existing.convenioTipo || '');
+    const rawDia = req.body?.convenioDia !== undefined
+      ? String(req.body.convenioDia || '').toUpperCase().trim()
+      : (existing.convenioDia || '');
+    const finalPromo = req.body?.creditoPromocion !== undefined
+      ? Boolean(req.body.creditoPromocion)
+      : Boolean(existing.creditoPromocion);
+
+    if (rawTipo !== '' && !VALID_CONVENIOS.includes(rawTipo)) {
+      return res.status(400).json({ ok: false, error: 'Tipo de convenio inválido.' });
+    }
+
+    let finalDia = '';
+    if (rawTipo === 'SEMANAL') {
+      finalDia = VALID_DIAS.includes(rawDia) ? rawDia : 'LUNES';
+    }
+
+    const doc = await CarteraItem.findByIdAndUpdate(
+      req.params.id,
+      { $set: { convenioTipo: rawTipo, convenioDia: finalDia, creditoPromocion: finalPromo } },
+      { new: true }
+    ).lean();
+
+    // Respaldo permanente en CarteraAsignacion para que nunca se pierda al subir una nueva versión del Excel
+    const socioNorm = normalizarClave(doc.socio);
+    const prestamoNorm = normalizarClave(doc.prestamo);
+    if (rawTipo || finalPromo) {
+      await CarteraAsignacion.findOneAndUpdate(
+        { cartera: doc.cartera, prestamoNorm, socioNorm },
+        {
+          $set: {
+            cartera: doc.cartera,
+            prestamoNorm,
+            socioNorm,
+            convenioTipo: rawTipo,
+            convenioDia: finalDia,
+            creditoPromocion: finalPromo,
+          },
+        },
+        { upsert: true }
+      );
+    } else {
+      await CarteraAsignacion.deleteOne({ cartera: doc.cartera, prestamoNorm, socioNorm });
+    }
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('cartera_actualizada', { cartera: doc.cartera, itemId: doc._id.toString() });
+    }
+
+    res.json({ ok: true, data: doc });
+  } catch (err) {
+    console.error('[Cartera] PATCH /:id/convenio:', err.message);
+    res.status(500).json({ ok: false, error: 'Error guardando convenio.' });
+  }
+});
+
+// PATCH /api/cartera/:id/tipo-pago — compatibilidad
 router.patch('/:id/tipo-pago', async (req, res) => {
   try {
     const { tipoPago } = req.body;
@@ -251,4 +324,3 @@ router.patch('/:id/tipo-pago', async (req, res) => {
 });
 
 module.exports = router;
-

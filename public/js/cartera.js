@@ -40,8 +40,9 @@
   function esPagoDeHoy(it) {
     const atraso = Number(it.diasAtraso) || 0;
     const capVenc = Number(it.capitalVencido) || 0;
+    const interes = Number(it.interes) || 0;
     const mora = Number(it.moratorio) || 0;
-    return atraso > 1 && atraso < 150 && capVenc > 0 && mora === 0;
+    return atraso > 1 && atraso < 150 && capVenc > 0 && interes > 0 && mora === 0;
   }
 
   const state = {

@@ -56,6 +56,7 @@ const VALID_COLORES = ['', 'verde', 'amarillo', 'azul', 'rojo', 'morado'];
 const PAGOS_HOY_COND = {
   diasAtraso: { $gt: 1, $lt: 150 },
   capitalVencido: { $gt: 0 },
+  interes: { $gt: 0 },
   moratorio: 0,
 };
 

@@ -54,7 +54,7 @@ const VALID_COLORES = ['', 'verde', 'amarillo', 'azul', 'rojo', 'morado'];
 
 // Condición automática "PAGOS de hoy": atraso > 26 y < 36, capitalVencido > 0 y moratorio == 0
 const PAGOS_HOY_COND = {
-  diasAtraso: { $gt: 26, $lt: 36 },
+  diasAtraso: { $gt: 1, $lt: 150 },
   capitalVencido: { $gt: 0 },
   moratorio: 0,
 };

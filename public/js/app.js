@@ -24,7 +24,7 @@ applyTheme(currentTheme);
 /* ════════════════════════════════════════════════════════════════
    IDENTIDAD y PERFIL
 ════════════════════════════════════════════════════════════════ */
-let myName     = localStorage.getItem('slacia_name') || '';
+let myName = localStorage.getItem('slacia_name') || '';
 let mySocketId = null;
 
 function resolverNombre() {
@@ -103,7 +103,7 @@ document.getElementById('nameSubmitBtn').addEventListener('click', async () => {
   const val = document.getElementById('nameInput').value.trim();
   if (!val) return;
   const oldName = myName;
-  
+
   try {
     const res = await fetch('/api/users/register', {
       method: 'POST',
@@ -111,22 +111,22 @@ document.getElementById('nameSubmitBtn').addEventListener('click', async () => {
       body: JSON.stringify({ username: val.slice(0, 30), oldUsername: oldName })
     });
     const d = await res.json();
-    
+
     if (!d.ok) {
       alert('No se pudo registrar: ' + d.error);
       return; // Do not hide modal or save to localStorage
     }
-    
+
     myName = val.slice(0, 30);
     localStorage.setItem('slacia_name', myName);
     ocultarNameModal();
     updateProfileUI();
     cargarDMs();
-    
+
     // Re-unirse al socket si cambió de nombre
     const chId = window.ChatModule?.getCurrentChannelId();
     if (chId && socket) socket.emit('unirse_canal', { channelId: chId, autor: myName });
-    
+
   } catch (e) {
     console.error('Error al registrar usuario:', e);
     alert('Ocurrió un error al intentar conectarse al servidor.');
@@ -299,10 +299,10 @@ function actualizarEstadoConexion(online) {
 /* ════════════════════════════════════════════════════════════════
    INPUT Y ARCHIVOS ADJUNTOS
 ════════════════════════════════════════════════════════════════ */
-const chatInputEl         = document.getElementById('chatInput');
-const sendBtnEl           = document.getElementById('sendBtn');
-const fileInputEl         = document.getElementById('fileInput');
-const btnAttachEl         = document.getElementById('btnAttach');
+const chatInputEl = document.getElementById('chatInput');
+const sendBtnEl = document.getElementById('sendBtn');
+const fileInputEl = document.getElementById('fileInput');
+const btnAttachEl = document.getElementById('btnAttach');
 const attachmentPreviewEl = document.getElementById('attachmentPreview');
 
 const _pendingIds = new Set();
@@ -522,7 +522,7 @@ function applyFormatting(prefix, suffix) {
   const before = text.substring(0, start);
   const selected = text.substring(start, end);
   const after = text.substring(end);
-  
+
   chatInputEl.value = before + prefix + selected + suffix + after;
   chatInputEl.selectionStart = start + prefix.length;
   chatInputEl.selectionEnd = end + prefix.length;
@@ -580,7 +580,7 @@ document.addEventListener('click', (e) => {
     return;
   }
 
-  const QUICK_REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '👏', '🔥', '🎉', '✅', '👀', '💯'];
+  const QUICK_REACTION_EMOJIS = ['👍', '❤️', '😂', '🙌', '😢', '🙏', '👏', '🔥', '🎉', '✅', '👀', '💯'];
   let msgReactionPopup = null;
 
   function cerrarReactionPopup() {
@@ -711,7 +711,7 @@ function renderMentionDropdown(query) {
   const dropdown = document.getElementById('mentionDropdown');
   if (!dropdown) return;
 
-  const filtered = _allUsers.filter(u => 
+  const filtered = _allUsers.filter(u =>
     u.toLowerCase().includes(query)
   ).slice(0, 8);
 
@@ -837,10 +837,10 @@ chatInputEl.addEventListener('keydown', (e) => {
 async function enviarMensaje() {
   if (!resolverNombre()) return;
 
-  const texto       = chatInputEl.value.trim();
-  const channelId   = ChatModule.getCurrentChannelId();
+  const texto = chatInputEl.value.trim();
+  const channelId = ChatModule.getCurrentChannelId();
   const channelType = ChatModule.getCurrentChannelType();
-  const archivo     = _currentAttachment ? { ..._currentAttachment } : null;
+  const archivo = _currentAttachment ? { ..._currentAttachment } : null;
 
   if ((!texto && !archivo) || !channelId) return;
 
@@ -854,15 +854,15 @@ async function enviarMensaje() {
 
   // Optimistic update: renderizar el mensaje localmente de inmediato
   ChatModule.renderizarMensaje({
-    id:        tmpId,
-    autor:     myName,
+    id: tmpId,
+    autor: myName,
     texto,
     archivo,
     createdAt: new Date().toISOString(),
-    isOwn:     true,
+    isOwn: true,
   }, true);
 
-  chatInputEl.value        = '';
+  chatInputEl.value = '';
   chatInputEl.style.height = 'auto';
   cancelarArchivoAdjunto();
   actualizarEstadoBotonEnviar();
@@ -928,10 +928,10 @@ socket.on('mensaje_recibido', (msg) => {
 
   ChatModule.ocultarTyping();
   ChatModule.renderizarMensaje({
-    id:        msg._id,
-    tmpId:     msg.tmpId,
-    autor:     msg.autor || 'Anónimo',
-    texto:     msg.texto,
+    id: msg._id,
+    tmpId: msg.tmpId,
+    autor: msg.autor || 'Anónimo',
+    texto: msg.texto,
     createdAt: msg.createdAt || new Date().toISOString(),
     isOwn,
   }, true);
@@ -946,7 +946,7 @@ socket.on('mensaje_recibido', (msg) => {
 socket.on('mensaje_no_leido', (data) => {
   if (data.channelId !== ChatModule.getCurrentChannelId()) {
     ChatModule.incrementarNoLeido(data.channelId, data.autor, data.isDirectMessage);
-    
+
     // Si es mensaje directo, lanzamos notificación de escritorio sí o sí
     if (data.isDirectMessage) {
       enviarNotificacionDesktop(`Mensaje directo de ${data.autor}`, data.texto || 'Tienes un nuevo mensaje');
@@ -1017,7 +1017,7 @@ socket.on('canales_actualizados', async (data) => {
     const json = await res.json();
     if (json.ok && Array.isArray(json.data)) {
       ChatModule.renderizarCanales(json.data);
-      if (window.OfflineDB) OfflineDB.saveChannels(json.data).catch(() => {});
+      if (window.OfflineDB) OfflineDB.saveChannels(json.data).catch(() => { });
 
       const currentId = ChatModule.getCurrentChannelId();
       const stillExists = json.data.some(c => String(c._id) === String(currentId));
@@ -1078,7 +1078,7 @@ socket.on('usuarios_online', (nombres) => {
 document.addEventListener('canal_cambiado', (e) => {
   if (myName) {
     socket.emit('unirse_canal', { channelId: e.detail.channelId, autor: myName });
-    socket.emit('marcar_leido',  { channelId: e.detail.channelId });
+    socket.emit('marcar_leido', { channelId: e.detail.channelId });
   }
 });
 
@@ -1171,7 +1171,7 @@ async function cargarInicial() {
         const channels = rChannels.value.data;
         ChatModule.renderizarCanales(channels);
         // Persistir en local para offline
-        if (window.OfflineDB) OfflineDB.saveChannels(channels).catch(() => {});
+        if (window.OfflineDB) OfflineDB.saveChannels(channels).catch(() => { });
       }
 
       if (rEvs.status === 'fulfilled' && rEvs.value.ok) {
@@ -1179,8 +1179,8 @@ async function cargarInicial() {
         AgendaModule.cargarDesdeServidor(events);
         // Persistir en local para offline limpiando eventos obsoletos
         if (window.OfflineDB) {
-          if (OfflineDB.syncEvents) OfflineDB.syncEvents(events).catch(() => {});
-          else OfflineDB.saveEvents(events).catch(() => {});
+          if (OfflineDB.syncEvents) OfflineDB.syncEvents(events).catch(() => { });
+          else OfflineDB.saveEvents(events).catch(() => { });
         }
       }
 
@@ -1198,7 +1198,7 @@ async function cargarInicial() {
     console.warn('[App] Sin conexión. Usando datos offline.');
     if (myName) {
       // Intentar renderizar DMs desde cache si existieran
-      cargarDMs().catch(() => {});
+      cargarDMs().catch(() => { });
     }
   }
 }
@@ -1209,17 +1209,17 @@ document.addEventListener('DOMContentLoaded', cargarInicial);
    SIDEBAR — collapsar secciones
 ════════════════════════════════════════════════════════════════ */
 document.getElementById('toggleChannels').addEventListener('click', () => {
-  const list  = document.getElementById('channelList');
+  const list = document.getElementById('channelList');
   const arrow = document.querySelector('#toggleChannels .section-arrow');
-  const open  = list.style.display !== 'none';
+  const open = list.style.display !== 'none';
   list.style.display = open ? 'none' : '';
   arrow.classList.toggle('closed', open);
 });
 
 document.getElementById('toggleUsers')?.addEventListener('click', () => {
-  const list  = document.getElementById('usersList');
+  const list = document.getElementById('usersList');
   const arrow = document.querySelector('#toggleUsers .section-arrow');
-  const open  = list.style.display !== 'none';
+  const open = list.style.display !== 'none';
   list.style.display = open ? 'none' : '';
   arrow.classList.toggle('closed', open);
 });

@@ -428,10 +428,18 @@
             <input type="text" id="scanFileName" class="cartera-input-text" placeholder="Estado_Cuenta_Escaneado" />
           </div>
 
+          <div class="cartera-scan-row">
+            <label for="scanPrinterIpInput">O conectar directo por IP de impresora (eSCL / red)</label>
+            <div style="display:flex; gap:6px;">
+              <input type="text" id="scanPrinterIpInput" class="cartera-input-text" placeholder="Ej. 192.168.30.50" style="flex:1;" />
+              <button type="button" class="cartera-btn-secondary" id="btnTestPrinterIp">Probar IP</button>
+            </div>
+          </div>
+
           <div id="scanBridgeHelp" class="cartera-scan-help" style="display:none;">
-            <span>¿Tu impresora/escáner está conectado a tu PC Windows y no aparece?</span>
-            <a href="/api/cartera/scanner/windows-bridge" class="cartera-btn-secondary" download="slackc-escaner-windows.bat">
-              Descargar conector Windows (WIA)
+            <span>Si la impresora está en otro segmento y solo la PC Windows la alcanza, instala el conector automático <strong>una sola vez</strong> (arranca oculto al prender Windows):</span>
+            <a href="/api/cartera/scanner/windows-bridge" class="cartera-btn-secondary" download="slackc-instalar-escaner-windows.bat">
+              Instalar conector automático en Windows
             </a>
           </div>
 

@@ -112,6 +112,8 @@
     const scanDpiSelect = document.getElementById('scanDpiSelect');
     const scanModeSelect = document.getElementById('scanModeSelect');
     const scanFileName = document.getElementById('scanFileName');
+    const scanPrinterIpInput = document.getElementById('scanPrinterIpInput');
+    const btnTestPrinterIp = document.getElementById('btnTestPrinterIp');
     const scanBridgeHelp = document.getElementById('scanBridgeHelp');
     const btnStartPrinterScan = document.getElementById('btnStartPrinterScan');
     const scanCamFileName = document.getElementById('scanCamFileName');
@@ -507,16 +509,51 @@
         // Ignorar
       }
 
+      // 3) Si hay IP guardada en localStorage, agregarla como opción eSCL directa
+      const savedIp = localStorage.getItem('slackc_printer_ip') || '';
+      if (scanPrinterIpInput && !scanPrinterIpInput.value && savedIp) {
+        scanPrinterIpInput.value = savedIp;
+      }
+      if (savedIp) {
+        devices.push({ id: `escl::${savedIp}`, name: `Impresora de red (${savedIp} · eSCL)`, source: 'escl-ip' });
+      }
+
       if (devices.length === 0) {
         scanDeviceSelect.innerHTML = '<option value="">— No se detectaron escáneres —</option>';
         if (scanBridgeHelp) scanBridgeHelp.style.display = 'flex';
       } else {
-        if (scanBridgeHelp) scanBridgeHelp.style.display = 'none';
+        if (scanBridgeHelp) scanBridgeHelp.style.display = devices.some(d => d.source === 'windows-wia') ? 'none' : 'flex';
         scanDeviceSelect.innerHTML = devices
           .map(d => `<option value="${escapeHtml(d.id)}" data-source="${escapeHtml(d.source)}">${escapeHtml(d.name)}</option>`)
           .join('');
       }
     }
+
+    btnTestPrinterIp?.addEventListener('click', async () => {
+      const ip = (scanPrinterIpInput?.value || '').trim();
+      if (!ip) {
+        if (scanStatusMsg) scanStatusMsg.textContent = 'Escribe la IP de la impresora primero.';
+        return;
+      }
+      btnTestPrinterIp.disabled = true;
+      if (scanStatusMsg) scanStatusMsg.textContent = `Probando conexión eSCL con ${ip}...`;
+      try {
+        const r = await fetch(`/api/cartera/scanner/test-ip?ip=${encodeURIComponent(ip)}`);
+        const d = await r.json();
+        if (d.ok) {
+          localStorage.setItem('slackc_printer_ip', ip);
+          if (scanStatusMsg) scanStatusMsg.textContent = `✓ Conectado con ${d.name || ip}`;
+          await cargarEscaneresDisponibles();
+          if (scanDeviceSelect) scanDeviceSelect.value = `escl::${ip}`;
+        } else {
+          if (scanStatusMsg) scanStatusMsg.textContent = 'El servidor no alcanza esa IP por eSCL. Usa el conector automático en la PC Windows.';
+        }
+      } catch (err) {
+        if (scanStatusMsg) scanStatusMsg.textContent = 'Error probando IP: ' + err.message;
+      } finally {
+        btnTestPrinterIp.disabled = false;
+      }
+    });
 
     async function startScanCamera() {
       stopScanCamera();
@@ -612,10 +649,11 @@
           if (scanPreviewWrap) scanPreviewWrap.style.display = 'flex';
           if (scanStatusMsg) scanStatusMsg.textContent = '✓ Documento escaneado. Revisa la vista previa y presiona Guardar.';
         } else {
+          const printerIp = source === 'escl-ip' ? deviceId.replace(/^escl::/, '') : '';
           const r = await fetch(`/api/cartera/${encodeURIComponent(state.selectedItem._id)}/escanear`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ deviceId, dpi, mode, nombreArchivo: nombreBase }),
+            body: JSON.stringify({ deviceId, printerIp, dpi, mode, nombreArchivo: nombreBase }),
           });
           const data = await r.json();
           if (!data.ok || !data.data) throw new Error(data.error || 'No se pudo escanear.');

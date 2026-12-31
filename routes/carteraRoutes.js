@@ -9,7 +9,7 @@ const CarteraItem = require('../models/CarteraItem');
 const CarteraMeta = require('../models/CarteraMeta');
 const CarteraAsignacion = require('../models/CarteraAsignacion');
 const { importarExcelCartera, recalcularMetaCartera, normalizarClave } = require('../services/carteraService');
-const { listServerScanners, scanOnServer, getWindowsBridgeBat } = require('../services/scannerService');
+const { listServerScanners, scanOnServer, getWindowsBridgeBat, checkEsclScanner, scanEsclByIp } = require('../services/scannerService');
 
 const router = Router();
 
@@ -710,34 +710,51 @@ router.get('/scanner/devices', async (_req, res) => {
   }
 });
 
-// GET /api/cartera/scanner/windows-bridge — descargar conector WIA para PC Windows cliente
+// GET /api/cartera/scanner/test-ip — probar conexión directa eSCL a una IP de impresora desde el servidor
+router.get('/scanner/test-ip', async (req, res) => {
+  try {
+    const ip = String(req.query.ip || '').trim();
+    const result = await checkEsclScanner(ip);
+    res.json(result);
+  } catch (err) {
+    res.json({ ok: false, error: err.message });
+  }
+});
+
+// GET /api/cartera/scanner/windows-bridge — descargar instalador automático WIA para Windows (1 sola vez)
 router.get('/scanner/windows-bridge', (_req, res) => {
   const batContent = getWindowsBridgeBat();
   res.setHeader('Content-Type', 'application/bat; charset=utf-8');
-  res.setHeader('Content-Disposition', 'attachment; filename="slackc-escaner-windows.bat"');
+  res.setHeader('Content-Disposition', 'attachment; filename="slackc-instalar-escaner-windows.bat"');
   res.send(batContent);
 });
 
-// POST /api/cartera/:id/escanear — capturar documento desde escáner conectado al servidor
+// POST /api/cartera/:id/escanear — capturar documento desde escáner del servidor o por IP (eSCL)
 router.post('/:id/escanear', async (req, res) => {
   try {
     const existing = await CarteraItem.findById(req.params.id).lean();
     if (!existing) return res.status(404).json({ ok: false, error: 'Registro no encontrado.' });
 
-    const { deviceId = '', dpi = 200, mode = 'Color', nombreArchivo = '' } = req.body || {};
+    const { deviceId = '', printerIp = '', dpi = 200, mode = 'Color', nombreArchivo = '' } = req.body || {};
     const safeBase = String(nombreArchivo || `Escaneo_${existing.socio || 'doc'}`)
       .replace(/[^a-zA-Z0-9._-]/g, '_')
       .slice(0, 50);
-    const filename = `${Date.now()}_${Math.round(Math.random() * 1e6)}_${safeBase}.png`;
+    const ext = printerIp ? '.jpg' : '.png';
+    const mime = printerIp ? 'image/jpeg' : 'image/png';
+    const filename = `${Date.now()}_${Math.round(Math.random() * 1e6)}_${safeBase}${ext}`;
     const destPath = path.join(CARTERA_UPLOAD_DIR, filename);
 
-    await scanOnServer({ deviceId, dpi, mode, destPath });
+    if (printerIp) {
+      await scanEsclByIp({ ip: printerIp, dpi, mode, destPath });
+    } else {
+      await scanOnServer({ deviceId, dpi, mode, destPath });
+    }
     const stat = fs.statSync(destPath);
 
     const estadoCuenta = {
       url: `/uploads/cartera/${filename}`,
-      nombre: `${safeBase}.png`,
-      mimetype: 'image/png',
+      nombre: `${safeBase}${ext}`,
+      mimetype: mime,
       tamano: stat.size,
       fechaSubida: new Date(),
     };

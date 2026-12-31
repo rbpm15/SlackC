@@ -2,6 +2,8 @@
 
 const { execFile } = require('child_process');
 const fs = require('fs');
+const http = require('http');
+const https = require('https');
 const path = require('path');
 
 /**
@@ -181,19 +183,175 @@ function getWindowsBridgeBat() {
     '}',
   ].join('\r\n');
 
-  const b64 = Buffer.from(psLines, 'utf16le').toString('base64');
+  const psB64 = Buffer.from(psLines, 'utf16le').toString('base64');
+  // Instalador de 1 sola vez: guarda el script en %LOCALAPPDATA%\SlackC, crea acceso directo oculto en shell:startup y lo inicia ya
   return [
     '@echo off',
-    'title SlackC - Conector de Escaner Windows (WIA)',
-    'echo Iniciando conector local de escaner para SlackC...',
-    `powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${b64}`,
-    'pause',
+    'title SlackC - Instalador de Escaner Automatico (Windows)',
+    'set "APP_DIR=%LOCALAPPDATA%\\SlackC"',
+    'if not exist "%APP_DIR%" mkdir "%APP_DIR%"',
+    'set "VBS_FILE=%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\SlackC-Escaner.vbs"',
+    '(',
+    '  echo Set WshShell = CreateObject("WScript.Shell"^)',
+    `  echo WshShell.Run "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -EncodedCommand ${psB64}", 0, False`,
+    ') > "%VBS_FILE%"',
+    'echo.',
+    'echo [OK] Conector instalado en el inicio automatico de Windows.',
+    'echo Iniciando conector en segundo plano...',
+    'wscript.exe "%VBS_FILE%"',
+    'echo Listo! Ya puedes cerrar esta ventana; el escaner quedara activo siempre que enciendas la PC.',
+    'timeout /t 4 >nul',
   ].join('\r\n');
+}
+
+/**
+ * Prueba conectividad eSCL (AirScan) contra una IP de impresora en red desde el servidor Linux.
+ */
+function checkEsclScanner(ip) {
+  const cleanIp = String(ip || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+  if (!cleanIp) return Promise.resolve({ ok: false, error: 'IP inválida.' });
+
+  const tryProto = (proto, port) =>
+    new Promise((resolve) => {
+      const mod = proto === 'https' ? https : http;
+      const req = mod.request(
+        {
+          hostname: cleanIp,
+          port,
+          path: '/eSCL/ScannerCapabilities',
+          method: 'GET',
+          timeout: 3500,
+          rejectUnauthorized: false,
+        },
+        (res) => {
+          let body = '';
+          res.on('data', (c) => (body += c));
+          res.on('end', () => {
+            if (res.statusCode >= 200 && res.statusCode < 300 && /ScannerCapabilities/i.test(body)) {
+              const m = body.match(/<pwg:MakeAndModel>([^<]+)<\/pwg:MakeAndModel>/i);
+              resolve({ ok: true, proto, port, name: m ? m[1].trim() : `Escáner IP (${cleanIp})` });
+            } else {
+              resolve({ ok: false });
+            }
+          });
+        }
+      );
+      req.on('error', () => resolve({ ok: false }));
+      req.on('timeout', () => {
+        req.destroy();
+        resolve({ ok: false });
+      });
+      req.end();
+    });
+
+  return tryProto('http', 80).then((r) => (r.ok ? r : tryProto('https', 443)));
+}
+
+/**
+ * Escanea una página directamente por IP usando protocolo eSCL (AirScan).
+ */
+async function scanEsclByIp({ ip, dpi = 200, mode = 'Color', destPath }) {
+  const cap = await checkEsclScanner(ip);
+  if (!cap.ok) {
+    throw new Error(`El servidor no pudo conectarse por eSCL a la impresora ${ip}. Si está en otro segmento sin ruta desde el servidor, usa el conector automático en la PC Windows.`);
+  }
+
+  const cleanIp = String(ip || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+  const cleanDpi = [100, 150, 200, 300].includes(Number(dpi)) ? Number(dpi) : 200;
+  const colorMode = mode === 'Gray' ? 'Grayscale8' : 'RGB24';
+  const mod = cap.proto === 'https' ? https : http;
+
+  const xmlBody = `<?xml version="1.0" encoding="UTF-8"?>
+<scan:ScanSettings xmlns:pwg="http://www.pwg.org/schemas/2010/12/sm" xmlns:scan="http://schemas.hp.com/imaging/escl/2011/05/03">
+  <pwg:Version>2.6</pwg:Version>
+  <scan:Intent>Document</scan:Intent>
+  <pwg:ScanRegions>
+    <pwg:ScanRegion>
+      <pwg:Height>3300</pwg:Height>
+      <pwg:Width>2550</pwg:Width>
+      <pwg:XOffset>0</pwg:XOffset>
+      <pwg:YOffset>0</pwg:YOffset>
+      <pwg:ContentRegionUnits>escl:ThreeHundredthsOfInches</pwg:ContentRegionUnits>
+    </pwg:ScanRegion>
+  </pwg:ScanRegions>
+  <scan:ColorMode>${colorMode}</scan:ColorMode>
+  <scan:XResolution>${cleanDpi}</scan:XResolution>
+  <scan:YResolution>${cleanDpi}</scan:YResolution>
+  <pwg:DocumentFormat>image/jpeg</pwg:DocumentFormat>
+</scan:ScanSettings>`;
+
+  const jobLocation = await new Promise((resolve, reject) => {
+    const req = mod.request(
+      {
+        hostname: cleanIp,
+        port: cap.port,
+        path: '/eSCL/ScanJobs',
+        method: 'POST',
+        timeout: 15000,
+        rejectUnauthorized: false,
+        headers: {
+          'Content-Type': 'text/xml',
+          'Content-Length': Buffer.byteLength(xmlBody),
+        },
+      },
+      (res) => {
+        res.resume();
+        if (res.statusCode === 201 && res.headers.location) {
+          resolve(res.headers.location);
+        } else {
+          reject(new Error(`La impresora rechazó el trabajo de escaneo (HTTP ${res.statusCode}).`));
+        }
+      }
+    );
+    req.on('error', reject);
+    req.on('timeout', () => {
+      req.destroy();
+      reject(new Error('Tiempo de espera agotado al iniciar escaneo eSCL.'));
+    });
+    req.write(xmlBody);
+    req.end();
+  });
+
+  const jobPath = jobLocation.startsWith('http') ? new URL(jobLocation).pathname : jobLocation;
+  const docPath = `${jobPath.replace(/\/$/, '')}/NextDocument`;
+
+  await new Promise((resolve, reject) => {
+    const req = mod.request(
+      {
+        hostname: cleanIp,
+        port: cap.port,
+        path: docPath,
+        method: 'GET',
+        timeout: 60000,
+        rejectUnauthorized: false,
+      },
+      (res) => {
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          res.resume();
+          return reject(new Error(`No se pudo descargar la imagen escaneada (HTTP ${res.statusCode}).`));
+        }
+        const out = fs.createWriteStream(destPath);
+        res.pipe(out);
+        out.on('finish', () => out.close(resolve));
+        out.on('error', reject);
+      }
+    );
+    req.on('error', reject);
+    req.on('timeout', () => {
+      req.destroy();
+      reject(new Error('Tiempo de espera agotado descargando el escaneo.'));
+    });
+    req.end();
+  });
+
+  return destPath;
 }
 
 module.exports = {
   listServerScanners,
   scanOnServer,
   getWindowsBridgeBat,
+  checkEsclScanner,
+  scanEsclByIp,
 };
 

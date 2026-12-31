@@ -1080,12 +1080,31 @@
       });
     }
 
+    let docZoomPct = 100;
+
+    function aplicarZoomDocViewer() {
+      const bodyEl = document.getElementById('docViewerBody');
+      const img = bodyEl?.querySelector('img');
+      const label = document.getElementById('docViewerZoomLabel');
+      if (label) label.textContent = `${docZoomPct}%`;
+      if (!img) return;
+      if (docZoomPct === 100) {
+        img.classList.remove('zoomed');
+        img.style.width = '';
+      } else {
+        img.classList.add('zoomed');
+        const natW = img.naturalWidth || 900;
+        img.style.width = `${Math.round(natW * (docZoomPct / 100))}px`;
+      }
+    }
+
     function abrirVisorDocumentoCompleto(url, nombre, mimetype = '') {
       const modalVisor = document.getElementById('carteraDocViewerModal');
       const titleEl = document.getElementById('docViewerTitle');
       const bodyEl = document.getElementById('docViewerBody');
       const dlEl = document.getElementById('docViewerDownload');
       const tabEl = document.getElementById('docViewerOpenTab');
+      const zoomCtrl = document.getElementById('docViewerZoomControls');
       if (!modalVisor || !bodyEl) {
         window.open(url, '_blank', 'noopener');
         return;
@@ -1097,16 +1116,27 @@
       }
       if (tabEl) tabEl.href = url;
 
+      docZoomPct = 100;
+      const zoomLabel = document.getElementById('docViewerZoomLabel');
+      if (zoomLabel) zoomLabel.textContent = '100%';
+
       const isImage = /^image\//i.test(mimetype) || /\.(png|jpe?g|webp|gif|bmp)$/i.test(url);
       const isPdf = /pdf$/i.test(mimetype) || /\.pdf$/i.test(url);
 
+      if (zoomCtrl) zoomCtrl.style.display = isImage ? 'inline-flex' : 'none';
+
       if (isImage) {
         bodyEl.innerHTML = `<img src="${escapeHtml(url)}" alt="${escapeHtml(nombre || 'Documento')}" />`;
+        const img = bodyEl.querySelector('img');
+        img?.addEventListener('click', () => {
+          docZoomPct = docZoomPct === 100 ? 175 : 100;
+          aplicarZoomDocViewer();
+        });
       } else if (isPdf) {
         bodyEl.innerHTML = `<iframe src="${escapeHtml(url)}" title="${escapeHtml(nombre || 'Documento')}"></iframe>`;
       } else {
         bodyEl.innerHTML = `
-          <div style="text-align:center;color:#F8FAFC;display:flex;flex-direction:column;gap:12px;align-items:center;">
+          <div style="margin:auto;text-align:center;color:#F8FAFC;display:flex;flex-direction:column;gap:12px;align-items:center;">
             <p style="font-size:15px;">Vista previa no disponible para este formato (${escapeHtml(nombre || 'Archivo')}).</p>
             <a href="${escapeHtml(url)}" class="cartera-btn-primary" download="${escapeHtml(nombre || 'archivo')}" style="text-decoration:none;">Descargar archivo</a>
           </div>
@@ -1114,6 +1144,27 @@
       }
       modalVisor.style.display = 'flex';
     }
+
+    document.getElementById('btnDocZoomIn')?.addEventListener('click', () => {
+      docZoomPct = Math.min(350, docZoomPct + 25);
+      aplicarZoomDocViewer();
+    });
+    document.getElementById('btnDocZoomOut')?.addEventListener('click', () => {
+      docZoomPct = Math.max(50, docZoomPct - 25);
+      aplicarZoomDocViewer();
+    });
+    document.getElementById('btnDocZoomReset')?.addEventListener('click', () => {
+      docZoomPct = 100;
+      aplicarZoomDocViewer();
+    });
+    document.getElementById('docViewerBody')?.addEventListener('wheel', (e) => {
+      if (!e.ctrlKey) return;
+      const img = e.currentTarget.querySelector('img');
+      if (!img) return;
+      e.preventDefault();
+      docZoomPct = e.deltaY < 0 ? Math.min(350, docZoomPct + 25) : Math.max(50, docZoomPct - 25);
+      aplicarZoomDocViewer();
+    }, { passive: false });
 
     document.getElementById('btnCloseDocViewer')?.addEventListener('click', () => {
       const modalVisor = document.getElementById('carteraDocViewerModal');

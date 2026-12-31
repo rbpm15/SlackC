@@ -1340,21 +1340,78 @@ body.theme-dark .cartera-table thead th.active-sort {
   gap: 8px;
   flex-shrink: 0;
 }
+.doc-viewer-zoom-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 8px;
+  border-right: 1px solid rgba(255, 255, 255, 0.16);
+}
+.doc-viewer-zoom-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #E2E8F0;
+  min-width: 42px;
+  text-align: center;
+}
+.doc-viewer-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 11px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #F8FAFC;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.doc-viewer-tool-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+.doc-viewer-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: 1px solid #EF4444;
+  background: #DC2626;
+  color: #FFFFFF;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.doc-viewer-close-btn:hover {
+  background: #B91C1C;
+}
 .cartera-doc-viewer-body {
   flex: 1;
   display: flex;
-  align-items: center;
-  justify-content: center;
   overflow: auto;
   padding: 16px;
 }
 .cartera-doc-viewer-body img {
+  margin: auto;
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
   border-radius: 6px;
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
   background: #FFFFFF;
+  cursor: zoom-in;
+  transition: width 0.12s ease;
+}
+.cartera-doc-viewer-body img.zoomed {
+  max-width: none;
+  max-height: none;
+  cursor: zoom-out;
 }
 .cartera-doc-viewer-body iframe {
   width: 100%;

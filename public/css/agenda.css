@@ -160,6 +160,61 @@
 }
 .event-card-delete:hover { color: #E01E5A; background: var(--bg-secondary); }
 
+.event-datetime-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.event-dt-date,
+.event-dt-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.event-dt-date {
+  color: var(--text-main, #1E293B);
+}
+.event-dt-time {
+  color: #0D9488;
+}
+.event-dt-sep {
+  width: 1px;
+  height: 13px;
+  background: var(--border-color, #CBD5E1);
+}
+
+.event-pills-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-color, #E2E8F0);
+}
+.event-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--bg-secondary, #F1F5F9);
+  color: var(--text-main, #1E293B);
+}
+.event-pill-user {
+  background: #FFF3E0;
+  color: #E65100;
+}
+.event-pill.src-local {
+  background: #EDE7F6;
+  color: #6A1B9A;
+}
+
 .event-card-tags {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

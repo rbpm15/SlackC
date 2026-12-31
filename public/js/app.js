@@ -580,13 +580,80 @@ document.addEventListener('click', (e) => {
     return;
   }
 
+  const QUICK_REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '👏', '🔥', '🎉', '✅', '👀', '💯'];
+  let msgReactionPopup = null;
+
+  function cerrarReactionPopup() {
+    if (msgReactionPopup) {
+      msgReactionPopup.style.display = 'none';
+    }
+    window.targetMessageIdForEmoji = null;
+  }
+
+  function abrirReactionPopup(btnReact, msgId) {
+    if (!msgReactionPopup) {
+      msgReactionPopup = document.createElement('div');
+      msgReactionPopup.id = 'msgReactionPopup';
+      msgReactionPopup.className = 'msg-reaction-popup';
+      msgReactionPopup.style.display = 'none';
+      document.body.appendChild(msgReactionPopup);
+
+      msgReactionPopup.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const rBtn = ev.target.closest('.msg-reaction-popup-btn');
+        if (!rBtn || !window.targetMessageIdForEmoji) return;
+        const emoji = rBtn.dataset.emoji;
+        socket.emit('reaccionar_mensaje', {
+          messageId: window.targetMessageIdForEmoji,
+          emoji,
+          autor: myName,
+          channelId: ChatModule.getCurrentChannelId(),
+          replace: true,
+        });
+        cerrarReactionPopup();
+      });
+
+      document.addEventListener('click', (ev) => {
+        if (msgReactionPopup && msgReactionPopup.style.display !== 'none') {
+          if (!ev.target.closest('#msgReactionPopup') && !ev.target.closest('.btn-react')) {
+            cerrarReactionPopup();
+          }
+        }
+      });
+    }
+
+    if (window.targetMessageIdForEmoji === msgId && msgReactionPopup.style.display !== 'none') {
+      cerrarReactionPopup();
+      return;
+    }
+
+    window.targetMessageIdForEmoji = msgId;
+
+    const msgEl = document.getElementById(`msg-${msgId}`);
+    const activeEmojis = new Set();
+    if (msgEl) {
+      msgEl.querySelectorAll('.msg-reaction-btn.reacted').forEach(b => {
+        if (b.dataset.emoji) activeEmojis.add(b.dataset.emoji);
+      });
+    }
+
+    msgReactionPopup.innerHTML = QUICK_REACTION_EMOJIS.map(em => `
+      <button type="button" class="msg-reaction-popup-btn ${activeEmojis.has(em) ? 'active' : ''}" data-emoji="${em}" title="Reaccionar con ${em}">${em}</button>
+    `).join('');
+
+    msgReactionPopup.style.display = 'flex';
+    const rect = btnReact.getBoundingClientRect();
+    const popRect = msgReactionPopup.getBoundingClientRect();
+    const top = Math.max(8, rect.top - popRect.height - 8);
+    const left = Math.min(window.innerWidth - popRect.width - 10, Math.max(10, rect.left - popRect.width + rect.width));
+    msgReactionPopup.style.top = `${top}px`;
+    msgReactionPopup.style.left = `${left}px`;
+  }
+
   const btnReact = e.target.closest('.btn-react');
   if (btnReact) {
     e.stopPropagation();
-    window.targetMessageIdForEmoji = btnReact.dataset.id;
-    if (emojiPicker) {
-      emojiPicker.style.display = 'grid';
-    }
+    abrirReactionPopup(btnReact, btnReact.dataset.id);
     return;
   }
 

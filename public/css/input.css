@@ -124,6 +124,42 @@
   background: var(--bg-secondary);
 }
 
+/* ── Popup flotante de reacciones junto al mensaje ─────────────── */
+.msg-reaction-popup {
+  position: fixed;
+  z-index: 2500;
+  background: var(--bg-primary, #FFFFFF);
+  border: 1px solid var(--border-color, #E2E8F0);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+  padding: 6px 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 260px;
+}
+.msg-reaction-popup-btn {
+  background: none;
+  border: 1px solid transparent;
+  font-size: 18px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.12s, transform 0.12s, border-color 0.12s;
+}
+.msg-reaction-popup-btn:hover {
+  background: var(--bg-secondary, #F1F5F9);
+  transform: scale(1.12);
+}
+.msg-reaction-popup-btn.active {
+  background: rgba(37, 99, 235, 0.12);
+  border-color: rgba(37, 99, 235, 0.45);
+}
+
 /* ── @ Mention Dropdown ────────────────────────────────────────── */
 .mention-dropdown {
   position: absolute;

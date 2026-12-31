@@ -352,27 +352,32 @@ function renderizarEvento(evento, animado = true) {
   const estado = evento.estado || 'pendiente';
   const notas = (evento.notasSeguimiento || '').trim();
 
-  const horaCreado = new Date(evento.createdAt || Date.now()).toLocaleTimeString('es-MX', {
+  const horaCreado = new Date(evento.updatedAt || evento.createdAt || Date.now()).toLocaleTimeString('es-MX', {
     hour: '2-digit', minute: '2-digit',
   });
+  const svgUser = '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" style="flex-shrink:0;"><path d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z"/></svg>';
+  const svgUsers = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" style="flex-shrink:0;"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>';
+  const svgCal = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>';
+  const svgClock = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0D9488" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>';
+
   const esIA = !evento.fuente || evento.fuente === 'local';
   let autorHtml = '';
   if (esIA) {
-    autorHtml = `<span class="event-tag src-local">🤖 IA</span>`;
+    autorHtml = `<span class="event-pill src-local">🤖 IA</span>`;
   } else if (evento.autor) {
     const autores = evento.autor.split(',').map(a => a.trim()).filter(Boolean);
     if (autores.length === 1) {
-      autorHtml = `<span class="event-tag autor-tag">👤 ${escapeHtml(autores[0])}</span>`;
+      autorHtml = `<span class="event-pill event-pill-user">${svgUser}<span>${escapeHtml(autores[0])}</span></span>`;
     } else {
-      autorHtml = `<span class="event-tag autor-tag tooltip" style="cursor:pointer;" onclick="alert('Escrito por:\\n${escapeHtml(autores.join('\\n'))}')" title="Haz clic para ver quiénes">👥 ${autores.length} personas</span>`;
+      autorHtml = `<span class="event-pill event-pill-user tooltip" style="cursor:pointer;" onclick="alert('Escrito por:\\n${escapeHtml(autores.join('\\n'))}')" title="Haz clic para ver quiénes">${svgUsers}<span>${autores.length} personas</span></span>`;
     }
   }
 
   let fuenteHtml = '';
   if (evento.fuente === 'n8n') {
-    fuenteHtml = `<span class="event-tag src-n8n">⚡ n8n</span>`;
+    fuenteHtml = `<span class="event-pill src-n8n">⚡ n8n</span>`;
   } else if (evento.fuente === 'gcal') {
-    fuenteHtml = `<span class="event-tag src-gcal" style="background:#e8f0fe; color:#1967d2; border:1px solid #c2e0ff;">📅 G-Calendar</span>`;
+    fuenteHtml = `<span class="event-pill src-gcal" style="background:#e8f0fe; color:#1967d2;">📅 G-Calendar</span>`;
   }
 
   const notasHtml = notas
@@ -397,10 +402,13 @@ function renderizarEvento(evento, animado = true) {
           title="Eliminar">×</button>
       </span>
     </div>
-    <div class="event-card-tags">
-      <span class="event-tag day-tag">📅 ${escapeHtml(evento.dia)}</span>
-      <span class="event-tag time-tag">🕐 ${escapeHtml(evento.hora)}</span>
-      <span class="event-tag status-${escapeHtml(estado)}">${ESTADO_LABELS[estado] || ESTADO_LABELS.pendiente}</span>
+    <div class="event-datetime-line">
+      <span class="event-dt-date">${svgCal}<span>${escapeHtml(evento.dia)}</span></span>
+      <span class="event-dt-sep"></span>
+      <span class="event-dt-time">${svgClock}<span>${escapeHtml(evento.hora)}</span></span>
+    </div>
+    <div class="event-pills-row">
+      <span class="event-pill status-${escapeHtml(estado)}">${ESTADO_LABELS[estado] || ESTADO_LABELS.pendiente}</span>
       ${autorHtml}
       ${fuenteHtml}
     </div>
@@ -909,13 +917,13 @@ const AgendaModule = {
 
     let hora24 = '';
     if (ev.hora) {
-      const m = String(ev.hora).match(/(\d{1,2}):(\d{2})\s*(am|pm)?/i);
+      const m = String(ev.hora).match(/(\d{1,2}):(\d{2})\s*(a\.?\s*m\.?|p\.?\s*m\.?)?/i);
       if (m) {
         let hh = parseInt(m[1], 10);
         const mm = m[2];
-        const mer = m[3]?.toLowerCase();
-        if (mer === 'pm' && hh < 12) hh += 12;
-        if (mer === 'am' && hh === 12) hh = 0;
+        const mer = (m[3] || '').toLowerCase();
+        if (mer.startsWith('p') && hh < 12) hh += 12;
+        if (mer.startsWith('a') && hh === 12) hh = 0;
         hora24 = `${String(hh).padStart(2, '0')}:${mm}`;
       }
     }
@@ -1149,6 +1157,7 @@ const AgendaModule = {
         autor: ev.autor !== undefined ? ev.autor : this.cachedEvents[idx].autor,
         fuente: ev.fuente !== undefined ? ev.fuente : this.cachedEvents[idx].fuente,
         fechaEvento: ev.fechaEvento || this.cachedEvents[idx].fechaEvento,
+        updatedAt: ev.updatedAt || new Date().toISOString(),
       };
       this.cachedEvents[idx] = updated;
       this.cachedEvents.sort((a, b) => obtenerTimestampEvento(a) - obtenerTimestampEvento(b));

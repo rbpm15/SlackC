@@ -340,12 +340,20 @@ function socketHandler(io) {
 
     // ── Reaccionar a mensaje ─────────────────────────────────────
     socket.on('reaccionar_mensaje', async (data) => {
-      const { messageId, emoji, autor, channelId } = data || {};
+      const { messageId, emoji, autor, channelId, replace } = data || {};
       if (!messageId || !emoji || !autor || !channelId) return;
 
       try {
         const msg = await Message.findById(messageId);
         if (msg) {
+          if (replace) {
+            msg.reactions.forEach(r => {
+              if (r.emoji !== emoji && r.users.includes(autor)) {
+                r.users = r.users.filter(u => u !== autor);
+              }
+            });
+          }
+
           // find if reaction exists
           let reaction = msg.reactions.find(r => r.emoji === emoji);
           if (reaction) {

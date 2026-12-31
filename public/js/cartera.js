@@ -425,7 +425,7 @@
         detEstadoCuentaFile.value = '';
         if (btnUploadEstadoCuenta) {
           btnUploadEstadoCuenta.disabled = false;
-          btnUploadEstadoCuenta.textContent = '📎 Adjuntar estado de cuenta';
+          btnUploadEstadoCuenta.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg> Adjuntar archivo`;
         }
       }
     });
@@ -693,16 +693,93 @@
       detNotasHistorial.innerHTML = notas.map(n => {
         const fechaTxt = formatFechaHora(n.fecha);
         const metaParts = [fechaTxt, n.usuario].filter(Boolean).join(' · ');
+        const editadoTxt = n.fechaEdicion
+          ? `Editado: ${formatFechaHora(n.fechaEdicion)}${n.editadoPor ? ' · ' + n.editadoPor : ''}`
+          : '';
+        const notaKey = n._id ? String(n._id) : 'legacy';
+        const svgEdit = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>';
+        const svgDel = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
         return `
-          <div class="det-note-card">
+          <div class="det-note-card" data-nota-id="${escapeHtml(notaKey)}">
             <div class="det-note-meta">
               <span>${escapeHtml(metaParts || 'Sin fecha')}</span>
-              ${n._id ? `<button type="button" class="det-file-del-btn" data-del-nota="${escapeHtml(n._id)}" title="Eliminar nota">&times;</button>` : ''}
+              <span class="det-note-actions">
+                <button type="button" class="det-note-edit-btn" data-edit-nota="${escapeHtml(notaKey)}" title="Editar nota">${svgEdit}</button>
+                ${n._id ? `<button type="button" class="det-file-del-btn" data-del-nota="${escapeHtml(n._id)}" title="Eliminar nota">${svgDel}</button>` : ''}
+              </span>
             </div>
             <div class="det-note-text">${escapeHtml(n.texto || '')}</div>
+            ${editadoTxt ? `<div class="det-note-edited">${escapeHtml(editadoTxt)}</div>` : ''}
           </div>
         `;
       }).join('');
+
+      detNotasHistorial.querySelectorAll('[data-edit-nota]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const notaId = btn.dataset.editNota;
+          const card = btn.closest('.det-note-card');
+          if (!card || card.querySelector('.det-note-edit-box')) return;
+          const notaObj = notaId === 'legacy'
+            ? notas[0]
+            : notas.find(x => String(x._id) === String(notaId));
+          const textoActual = notaObj ? notaObj.texto : '';
+          const textDiv = card.querySelector('.det-note-text');
+          if (textDiv) textDiv.style.display = 'none';
+
+          const editBox = document.createElement('div');
+          editBox.className = 'det-note-edit-box';
+          editBox.innerHTML = `
+            <textarea class="det-notas-input" rows="2">${escapeHtml(textoActual)}</textarea>
+            <div class="det-note-edit-btns">
+              <button type="button" class="cartera-btn-secondary" data-cancel-edit>Cancelar</button>
+              <button type="button" class="cartera-btn-primary" data-save-edit>Guardar</button>
+            </div>
+          `;
+          card.appendChild(editBox);
+
+          const ta = editBox.querySelector('textarea');
+          ta?.focus();
+          editBox.querySelector('[data-cancel-edit]')?.addEventListener('click', () => {
+            editBox.remove();
+            if (textDiv) textDiv.style.display = '';
+          });
+
+          const btnSave = editBox.querySelector('[data-save-edit]');
+          btnSave?.addEventListener('click', async () => {
+            const nuevoTexto = ta ? ta.value.trim() : '';
+            if (!nuevoTexto) {
+              alert('La nota no puede quedar vacía.');
+              return;
+            }
+            const usuario = document.getElementById('profileNameDisplay')?.textContent?.trim() || 'Usuario';
+            btnSave.disabled = true;
+            try {
+              const url = notaId === 'legacy'
+                ? `/api/cartera/${encodeURIComponent(state.selectedItem._id)}/notas`
+                : `/api/cartera/${encodeURIComponent(state.selectedItem._id)}/notas/${encodeURIComponent(notaId)}`;
+              const method = notaId === 'legacy' ? 'POST' : 'PATCH';
+              const res = await fetch(url, {
+                method,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ texto: nuevoTexto, usuario }),
+              });
+              const data = await res.json();
+              if (data.ok && data.data) {
+                state.selectedItem = data.data;
+                renderNotasHistorial(data.data);
+                if (detSeguimientoFeedback) detSeguimientoFeedback.textContent = '✓ Nota actualizada';
+                await cargarCartera();
+              } else {
+                alert(data.error || 'No se pudo actualizar la nota.');
+              }
+            } catch (err) {
+              alert('Error actualizando nota: ' + err.message);
+            } finally {
+              btnSave.disabled = false;
+            }
+          });
+        });
+      });
 
       detNotasHistorial.querySelectorAll('[data-del-nota]').forEach(btn => {
         btn.addEventListener('click', async () => {
@@ -740,17 +817,19 @@
       }
       detEstadoCuentaPreview.innerHTML = archivos.map(ec => {
         const fechaTxt = formatFechaHora(ec.fechaSubida);
+        const svgDoc = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;vertical-align:-2px;margin-right:4px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>';
+        const svgDel = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
         return `
           <div class="det-file-preview">
             <div class="det-file-info">
               <a href="${escapeHtml(ec.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(ec.nombre || 'Estado de cuenta')}">
-                📄 ${escapeHtml(ec.nombre || 'Estado de cuenta')}
+                ${svgDoc}${escapeHtml(ec.nombre || 'Estado de cuenta')}
               </a>
               ${fechaTxt ? `<span class="det-file-date">${escapeHtml(fechaTxt)}</span>` : ''}
             </div>
             ${ec._id
-              ? `<button type="button" class="det-file-del-btn" data-del-archivo="${escapeHtml(ec._id)}" title="Eliminar archivo">&times;</button>`
-              : `<button type="button" class="det-file-del-btn" id="btnDeleteEstadoCuenta" title="Eliminar archivo">&times;</button>`}
+              ? `<button type="button" class="det-file-del-btn" data-del-archivo="${escapeHtml(ec._id)}" title="Eliminar archivo">${svgDel}</button>`
+              : `<button type="button" class="det-file-del-btn" id="btnDeleteEstadoCuenta" title="Eliminar archivo">${svgDel}</button>`}
           </div>
         `;
       }).join('');

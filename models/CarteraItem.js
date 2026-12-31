@@ -107,6 +107,8 @@ const CarteraItemSchema = new mongoose.Schema(
         texto: { type: String, required: true, trim: true },
         fecha: { type: Date, default: Date.now },
         usuario: { type: String, default: '' },
+        editadoPor: { type: String, default: '' },
+        fechaEdicion: { type: Date, default: null },
       },
     ],
     historialEstadosCuenta: [

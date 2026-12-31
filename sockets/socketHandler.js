@@ -333,28 +333,9 @@ function socketHandler(io) {
       // (en una implementación completa, persistiría en BD)
     });
 
-    // ── Eliminar mensaje (soft delete) ───────────────────────────
-    socket.on('eliminar_mensaje', async (data) => {
-      const { messageId, autor, channelId } = data || {};
-      if (!messageId || !autor || !channelId) return;
-
-      try {
-        const msg = await Message.findById(messageId);
-        if (msg && msg.autor === autor) {
-          msg.isDeleted = true;
-          msg.texto = 'Mensaje eliminado';
-          await msg.save();
-
-          io.to(channelId).emit('mensaje_actualizado', {
-            _id: msg._id,
-            texto: msg.texto,
-            isDeleted: msg.isDeleted,
-            reactions: msg.reactions,
-          });
-        }
-      } catch (err) {
-        console.error('[Socket] Error eliminando mensaje:', err.message);
-      }
+    // ── Eliminar mensaje (deshabilitado) ───────────────────────────
+    socket.on('eliminar_mensaje', () => {
+      // Eliminación de mensajes deshabilitada en chats
     });
 
     // ── Reaccionar a mensaje ─────────────────────────────────────

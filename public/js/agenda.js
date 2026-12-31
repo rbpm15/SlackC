@@ -355,8 +355,11 @@ function renderizarEvento(evento, animado = true) {
   const horaCreado = new Date(evento.createdAt || Date.now()).toLocaleTimeString('es-MX', {
     hour: '2-digit', minute: '2-digit',
   });
+  const esIA = !evento.fuente || evento.fuente === 'local';
   let autorHtml = '';
-  if (evento.autor) {
+  if (esIA) {
+    autorHtml = `<span class="event-tag src-local">🤖 IA</span>`;
+  } else if (evento.autor) {
     const autores = evento.autor.split(',').map(a => a.trim()).filter(Boolean);
     if (autores.length === 1) {
       autorHtml = `<span class="event-tag autor-tag">👤 ${escapeHtml(autores[0])}</span>`;
@@ -370,16 +373,16 @@ function renderizarEvento(evento, animado = true) {
     fuenteHtml = `<span class="event-tag src-n8n">⚡ n8n</span>`;
   } else if (evento.fuente === 'gcal') {
     fuenteHtml = `<span class="event-tag src-gcal" style="background:#e8f0fe; color:#1967d2; border:1px solid #c2e0ff;">📅 G-Calendar</span>`;
-  } else if (evento.fuente === 'manual') {
-    fuenteHtml = `<span class="event-tag src-manual" style="background:#fff3cd; color:#856404; border:1px solid #ffeeba;">✍️ Manualmente</span>`;
-  } else {
-    fuenteHtml = `<span class="event-tag src-local">🤖 IA</span>`;
   }
 
   const notasHtml = notas
     ? `<div class="event-followup-notes">📝 ${escapeHtml(notas)}</div>`
     : '';
 
+  const editIcon = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>';
+  const editBtnHtml = !isGcal && !String(evento.id).startsWith('local_')
+    ? `<button type="button" class="event-card-edit" onclick="AgendaModule.abrirModalEdicion('${evento.id}')" title="Editar evento">${editIcon}</button>`
+    : '';
   const followupBtnHtml = !isGcal && !String(evento.id).startsWith('local_')
     ? `<button type="button" class="event-followup-btn" onclick="AgendaModule.abrirModalSeguimiento('${evento.id}')" title="Actualizar estado y notas">Seguimiento</button>`
     : '';
@@ -387,9 +390,12 @@ function renderizarEvento(evento, animado = true) {
   const cardHtml = `
     <div class="event-card-header">
       <span class="event-card-title">${escapeHtml(evento.titulo)}</span>
-      <button class="event-card-delete"
-        onclick="AgendaModule.eliminarEvento('${evento.id}')"
-        title="Eliminar">×</button>
+      <span class="event-card-header-actions">
+        ${editBtnHtml}
+        <button class="event-card-delete"
+          onclick="AgendaModule.eliminarEvento('${evento.id}')"
+          title="Eliminar">×</button>
+      </span>
     </div>
     <div class="event-card-tags">
       <span class="event-tag day-tag">📅 ${escapeHtml(evento.dia)}</span>
@@ -834,11 +840,18 @@ const AgendaModule = {
   },
 
   selectedDate: null,
+  _editingEventId: null,
 
   abrirModalRegistro() {
+    this._editingEventId = null;
     const modal = document.getElementById('newEventModal');
     if (!modal) return;
-    
+
+    const titleEl = modal.querySelector('.clean-modal-title');
+    if (titleEl) titleEl.textContent = 'Registrar Evento';
+    const submitBtn = document.getElementById('newEventSubmit');
+    if (submitBtn) submitBtn.textContent = 'GUARDAR';
+
     document.getElementById('newEventTitle').value = '';
     document.getElementById('newEventTime').value = '';
     document.getElementById('newEventDesc').value = '';
@@ -857,7 +870,61 @@ const AgendaModule = {
     modal.style.display = 'flex';
   },
 
+  abrirModalEdicion(id) {
+    const ev = this.cachedEvents.find(e => String(e.id) === String(id));
+    if (!ev) return;
+    const modal = document.getElementById('newEventModal');
+    if (!modal) return;
+
+    this._editingEventId = id;
+    const titleEl = modal.querySelector('.clean-modal-title');
+    if (titleEl) titleEl.textContent = 'Editar Evento';
+    const submitBtn = document.getElementById('newEventSubmit');
+    if (submitBtn) submitBtn.textContent = 'ACTUALIZAR';
+
+    let baseTitulo = ev.titulo || '';
+    let descVal = ev.desc || '';
+    if (!descVal && baseTitulo.includes(' - ')) {
+      const idxDash = baseTitulo.indexOf(' - ');
+      descVal = baseTitulo.slice(idxDash + 3).trim();
+      baseTitulo = baseTitulo.slice(0, idxDash).trim();
+    }
+
+    document.getElementById('newEventTitle').value = baseTitulo;
+    document.getElementById('newEventDesc').value = descVal;
+
+    const dateInput = document.getElementById('newEventDate');
+    const hoyObj = new Date();
+    const hoyStr = `${hoyObj.getFullYear()}-${String(hoyObj.getMonth() + 1).padStart(2, '0')}-${String(hoyObj.getDate()).padStart(2, '0')}`;
+    dateInput.min = hoyStr;
+
+    if (ev.anio && ev.mes !== undefined && ev.mes !== null && ev.diaNum) {
+      dateInput.value = `${ev.anio}-${String(Number(ev.mes) + 1).padStart(2, '0')}-${String(ev.diaNum).padStart(2, '0')}`;
+    } else if (ev.fechaEvento) {
+      const d = new Date(ev.fechaEvento);
+      if (!isNaN(d.getTime())) {
+        dateInput.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+    }
+
+    let hora24 = '';
+    if (ev.hora) {
+      const m = String(ev.hora).match(/(\d{1,2}):(\d{2})\s*(am|pm)?/i);
+      if (m) {
+        let hh = parseInt(m[1], 10);
+        const mm = m[2];
+        const mer = m[3]?.toLowerCase();
+        if (mer === 'pm' && hh < 12) hh += 12;
+        if (mer === 'am' && hh === 12) hh = 0;
+        hora24 = `${String(hh).padStart(2, '0')}:${mm}`;
+      }
+    }
+    document.getElementById('newEventTime').value = hora24;
+    modal.style.display = 'flex';
+  },
+
   cerrarModalRegistro() {
+    this._editingEventId = null;
     const modal = document.getElementById('newEventModal');
     if (modal) modal.style.display = 'none';
   },
@@ -904,9 +971,46 @@ const AgendaModule = {
     const fechaExacta = new Date(anioNum, mesNum, diaNum, horas, minutos, 0);
 
     const finalTitulo = desc ? `${titulo} - ${desc}` : titulo;
+    const diaTexto = `${diaNum} de ${MESES_NOMBRES[mesNum]} de ${anioNum}`;
+
+    // Si estamos editando un evento existente, enviar PATCH /api/events/:id
+    if (this._editingEventId) {
+      const editId = this._editingEventId;
+      const patchPayload = {
+        titulo: finalTitulo,
+        dia: diaTexto,
+        diaNum,
+        mes: mesNum,
+        anio: anioNum,
+        hora,
+        desc,
+        autor,
+        fuente: 'manual',
+        fechaEvento: fechaExacta.toISOString(),
+      };
+      try {
+        const res = await fetch(`/api/events/${encodeURIComponent(editId)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(patchPayload),
+        });
+        const data = await res.json();
+        if (data.ok && data.data) {
+          this.actualizarEventoSocket(data.data);
+          this.recalcularMarcadoresCalendario();
+          this.cerrarModalRegistro();
+        } else {
+          alert('Error: ' + (data.error || 'No se pudo actualizar el evento'));
+        }
+      } catch (e) {
+        alert('Error actualizando evento: ' + e.message);
+      }
+      return;
+    }
+
     const evt = {
       titulo,
-      dia:    `${diaNum} de ${MESES_NOMBRES[mesNum]} de ${anioNum}`,
+      dia:    diaTexto,
       diaNum,
       mes:    mesNum,
       anio:   anioNum,
@@ -1036,9 +1140,20 @@ const AgendaModule = {
         estado: ev.estado || this.cachedEvents[idx].estado || 'pendiente',
         notasSeguimiento: ev.notasSeguimiento !== undefined ? ev.notasSeguimiento : (this.cachedEvents[idx].notasSeguimiento || ''),
         titulo: ev.titulo || this.cachedEvents[idx].titulo,
+        dia: ev.dia || this.cachedEvents[idx].dia,
+        diaNum: ev.diaNum !== undefined ? ev.diaNum : this.cachedEvents[idx].diaNum,
+        mes: ev.mes !== undefined ? ev.mes : this.cachedEvents[idx].mes,
+        anio: ev.anio !== undefined ? ev.anio : this.cachedEvents[idx].anio,
+        hora: ev.hora || this.cachedEvents[idx].hora,
+        desc: ev.desc !== undefined ? ev.desc : this.cachedEvents[idx].desc,
+        autor: ev.autor !== undefined ? ev.autor : this.cachedEvents[idx].autor,
+        fuente: ev.fuente !== undefined ? ev.fuente : this.cachedEvents[idx].fuente,
+        fechaEvento: ev.fechaEvento || this.cachedEvents[idx].fechaEvento,
       };
       this.cachedEvents[idx] = updated;
+      this.cachedEvents.sort((a, b) => obtenerTimestampEvento(a) - obtenerTimestampEvento(b));
       renderizarEvento(updated, false);
+      this.recalcularMarcadoresCalendario();
       if (window.OfflineDB) {
         OfflineDB.saveEvents([{ ...updated, _id: evId }]).catch(() => {});
       }
@@ -1066,9 +1181,12 @@ const AgendaModule = {
   async guardarSeguimiento() {
     const id = this._editingFollowupId;
     if (!id) return;
+    const editor = document.getElementById('profileNameDisplay')?.textContent?.trim() || 'Usuario';
     const payload = {
       estado: document.getElementById('followupStatus').value,
       notasSeguimiento: document.getElementById('followupNotes').value.trim(),
+      autor: editor,
+      fuente: 'manual',
     };
     try {
       const res = await fetch(`/api/events/${encodeURIComponent(id)}`, {

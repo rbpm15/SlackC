@@ -455,6 +455,62 @@ router.post('/:id/notas', async (req, res) => {
   }
 });
 
+// PATCH /api/cartera/:id/notas/:notaId — editar una nota existente registrando fecha, hora y usuario
+router.patch('/:id/notas/:notaId', async (req, res) => {
+  try {
+    const texto = String(req.body?.texto || '').trim();
+    const usuario = String(req.body?.usuario || '').trim() || 'Usuario';
+    if (!texto) {
+      return res.status(400).json({ ok: false, error: 'La nota no puede quedar vacía.' });
+    }
+
+    const existing = await CarteraItem.findById(req.params.id).lean();
+    if (!existing) return res.status(404).json({ ok: false, error: 'Registro no encontrado.' });
+
+    let encontrada = false;
+    const historialNotas = (existing.historialNotas || []).map(n => {
+      if (String(n._id) === String(req.params.notaId)) {
+        encontrada = true;
+        return {
+          ...n,
+          texto,
+          editadoPor: usuario,
+          fechaEdicion: new Date(),
+        };
+      }
+      return n;
+    });
+
+    if (!encontrada) {
+      return res.status(404).json({ ok: false, error: 'Nota no encontrada.' });
+    }
+
+    const ultimaNota = historialNotas[0]?.texto || '';
+    const doc = await CarteraItem.findByIdAndUpdate(
+      req.params.id,
+      { $set: { historialNotas, notasSeguimiento: ultimaNota } },
+      { new: true }
+    ).lean();
+
+    const socioNorm = normalizarClave(doc.socio);
+    const prestamoNorm = normalizarClave(doc.prestamo);
+    await CarteraAsignacion.findOneAndUpdate(
+      { cartera: doc.cartera, prestamoNorm, socioNorm },
+      { $set: { historialNotas: doc.historialNotas, notasSeguimiento: ultimaNota } }
+    );
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('cartera_actualizada', { cartera: doc.cartera, itemId: doc._id.toString() });
+    }
+
+    res.json({ ok: true, data: doc });
+  } catch (err) {
+    console.error('[Cartera] PATCH /:id/notas/:notaId:', err.message);
+    res.status(500).json({ ok: false, error: 'Error editando nota.' });
+  }
+});
+
 // DELETE /api/cartera/:id/notas/:notaId — eliminar una nota del historial
 router.delete('/:id/notas/:notaId', async (req, res) => {
   try {

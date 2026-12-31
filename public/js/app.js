@@ -567,17 +567,8 @@ emojiPicker?.addEventListener('click', (e) => {
   }
 });
 
-// Message actions (Delete, Reply, React)
+// Message actions (Reply, React)
 document.addEventListener('click', (e) => {
-  const btnDelete = e.target.closest('.btn-delete');
-  if (btnDelete) {
-    const msgId = btnDelete.dataset.id;
-    if (confirm('¿Eliminar este mensaje?')) {
-      socket.emit('eliminar_mensaje', { messageId: msgId, autor: myName, channelId: ChatModule.getCurrentChannelId() });
-    }
-    return;
-  }
-
   const btnReply = e.target.closest('.btn-reply');
   if (btnReply) {
     const autor = btnReply.dataset.autor;

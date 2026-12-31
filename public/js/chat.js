@@ -208,7 +208,6 @@ function renderizarMensaje(msg, animado = true) {
     <div class="msg-actions">
       <button class="msg-action-btn btn-react" data-id="${msg.id}" title="Reaccionar">😀</button>
       <button class="msg-action-btn btn-reply" data-autor="${escapeHtml(msg.autor)}" title="Responder">💬</button>
-      ${msg.isOwn && !msg.isDeleted ? `<button class="msg-action-btn btn-delete" data-id="${msg.id}" title="Eliminar">🗑️</button>` : ''}
     </div>
   `;
 

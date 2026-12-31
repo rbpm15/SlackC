@@ -126,6 +126,27 @@
   word-break: break-word;
 }
 
+.event-card-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.event-card-edit {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--text-light);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 3px;
+  border-radius: 4px;
+  transition: color 0.1s, background 0.1s;
+}
+.event-card-edit:hover { color: #2563EB; background: var(--bg-secondary); }
+
 .event-card-delete {
   background: none;
   border: none;
@@ -140,8 +161,8 @@
 .event-card-delete:hover { color: #E01E5A; background: var(--bg-secondary); }
 
 .event-card-tags {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
   margin-top: 8px;
 }
@@ -149,8 +170,15 @@
 .event-tag {
   font-size: 11px;
   font-weight: 600;
-  padding: 2px 8px;
+  padding: 3px 8px;
   border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .event-tag.day  { background: #E8EAF6; color: #3949AB; }
 .event-tag.time { background: #E8F5E9; color: #2E7D32; }

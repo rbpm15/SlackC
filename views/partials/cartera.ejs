@@ -225,15 +225,26 @@
             <div class="det-seg-section">
               <div class="det-seg-subhdr">
                 <span>Estados de cuenta adjuntos</span>
-                <button type="button" class="cartera-btn-secondary det-upload-ec-btn" id="btnUploadEstadoCuenta">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                    stroke-linecap="round" stroke-linejoin="round">
-                    <path
-                      d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48">
-                    </path>
-                  </svg>
-                  Adjuntar archivo
-                </button>
+                <div class="det-seg-doc-btns">
+                  <button type="button" class="cartera-btn-secondary det-upload-ec-btn" id="btnOpenScanModal" title="Escanear desde impresora o cámara">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="6 9 6 2 18 2 18 9"></polyline>
+                      <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+                      <rect x="6" y="14" width="12" height="8"></rect>
+                    </svg>
+                    Escanear
+                  </button>
+                  <button type="button" class="cartera-btn-secondary det-upload-ec-btn" id="btnUploadEstadoCuenta">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <path
+                        d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48">
+                      </path>
+                    </svg>
+                    Adjuntar
+                  </button>
+                </div>
               </div>
               <input type="file" id="detEstadoCuentaFile" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.doc,.docx,.txt"
                 style="display:none;" />
@@ -357,8 +368,104 @@
     <!-- Pie informativo (lista continua sin páginas) -->
     <div class="cartera-footer">
       <div class="cartera-page-info" id="carteraPageInfo">Mostrando 0 créditos</div>
-      <div class="cartera-footer-tip">💡 Haz clic en el título de cualquier columna para ordenar, o en una fila para
+      <div class="cartera-footer-tip">Haz clic en el título de cualquier columna para ordenar, o en una fila para
         asignarla a un convenio.</div>
+    </div>
+
+    <!-- Modal de Escaneo de Documentos (Impresora/Escáner o Cámara) -->
+    <div class="cartera-scan-overlay" id="carteraScanModal" style="display:none;">
+      <div class="cartera-scan-box">
+        <div class="cartera-scan-hdr">
+          <div class="cartera-scan-title">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6 9 6 2 18 2 18 9"></polyline>
+              <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+              <rect x="6" y="14" width="12" height="8"></rect>
+            </svg>
+            Escanear Documento
+          </div>
+          <button type="button" class="cartera-close-btn" id="btnCloseScanModal">&times;</button>
+        </div>
+
+        <div class="cartera-scan-tabs">
+          <button type="button" class="cartera-scan-tab active" data-scan-tab="printer">Escáner de Impresora</button>
+          <button type="button" class="cartera-scan-tab" data-scan-tab="camera">Cámara</button>
+        </div>
+
+        <!-- Panel 1: Escáner de Impresora (WIA local Windows / SANE servidor) -->
+        <div id="scanTabPrinter" class="cartera-scan-body">
+          <div class="cartera-scan-row">
+            <label for="scanDeviceSelect">Escáner detectado</label>
+            <div style="display:flex; gap:6px;">
+              <select id="scanDeviceSelect" class="cartera-select" style="flex:1;">
+                <option value="">Buscando escáneres...</option>
+              </select>
+              <button type="button" class="cartera-btn-secondary" id="btnRefreshScanners">Actualizar</button>
+            </div>
+          </div>
+
+          <div class="cartera-scan-grid">
+            <div class="cartera-scan-row">
+              <label for="scanDpiSelect">Resolución</label>
+              <select id="scanDpiSelect" class="cartera-select" style="width:100%;">
+                <option value="150">150 DPI (Rápido)</option>
+                <option value="200" selected>200 DPI (Recomendado)</option>
+                <option value="300">300 DPI (Alta calidad)</option>
+              </select>
+            </div>
+            <div class="cartera-scan-row">
+              <label for="scanModeSelect">Modo</label>
+              <select id="scanModeSelect" class="cartera-select" style="width:100%;">
+                <option value="Color" selected>Color</option>
+                <option value="Gray">Escala de grises</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="cartera-scan-row">
+            <label for="scanFileName">Nombre del archivo</label>
+            <input type="text" id="scanFileName" class="cartera-input-text" placeholder="Estado_Cuenta_Escaneado" />
+          </div>
+
+          <div id="scanBridgeHelp" class="cartera-scan-help" style="display:none;">
+            <span>¿Tu impresora/escáner está conectado a tu PC Windows y no aparece?</span>
+            <a href="/api/cartera/scanner/windows-bridge" class="cartera-btn-secondary" download="slackc-escaner-windows.bat">
+              Descargar conector Windows (WIA)
+            </a>
+          </div>
+
+          <button type="button" class="cartera-btn-primary" id="btnStartPrinterScan" style="width:100%;">
+            Capturar desde Escáner
+          </button>
+        </div>
+
+        <!-- Panel 2: Cámara web / documento -->
+        <div id="scanTabCamera" class="cartera-scan-body" style="display:none;">
+          <div class="cartera-camera-wrap">
+            <video id="scanCameraVideo" autoplay playsinline muted></video>
+          </div>
+          <div class="cartera-scan-row">
+            <label for="scanCamFileName">Nombre del archivo</label>
+            <input type="text" id="scanCamFileName" class="cartera-input-text" placeholder="Documento_Capturado" />
+          </div>
+          <button type="button" class="cartera-btn-primary" id="btnCaptureCamera" style="width:100%;">
+            Capturar Foto del Documento
+          </button>
+        </div>
+
+        <!-- Vista previa y guardado -->
+        <div id="scanPreviewWrap" class="cartera-scan-preview-wrap" style="display:none;">
+          <div class="cartera-scan-preview-label">Vista previa del documento capturado</div>
+          <img id="scanPreviewImg" alt="Vista previa" />
+          <div style="display:flex; gap:8px; margin-top:8px;">
+            <button type="button" class="cartera-btn-secondary" id="btnDiscardScan" style="flex:1;">Volver a capturar</button>
+            <button type="button" class="cartera-btn-primary" id="btnSaveScannedDoc" style="flex:1;">Guardar en Seguimiento</button>
+          </div>
+        </div>
+
+        <div id="scanStatusMsg" class="cartera-scan-status"></div>
+      </div>
     </div>
 
   </div>

@@ -9,6 +9,7 @@ const CarteraItem = require('../models/CarteraItem');
 const CarteraMeta = require('../models/CarteraMeta');
 const CarteraAsignacion = require('../models/CarteraAsignacion');
 const { importarExcelCartera, recalcularMetaCartera, normalizarClave } = require('../services/carteraService');
+const { listServerScanners, scanOnServer, getWindowsBridgeBat } = require('../services/scannerService');
 
 const router = Router();
 
@@ -696,6 +697,91 @@ router.delete('/:id/estado-cuenta', async (req, res) => {
   } catch (err) {
     console.error('[Cartera] DELETE /:id/estado-cuenta:', err.message);
     res.status(500).json({ ok: false, error: 'Error eliminando estado de cuenta.' });
+  }
+});
+
+// GET /api/cartera/scanner/devices — listar escáneres conectados al servidor
+router.get('/scanner/devices', async (_req, res) => {
+  try {
+    const info = await listServerScanners();
+    res.json(info);
+  } catch (err) {
+    res.status(500).json({ ok: false, devices: [], error: err.message });
+  }
+});
+
+// GET /api/cartera/scanner/windows-bridge — descargar conector WIA para PC Windows cliente
+router.get('/scanner/windows-bridge', (_req, res) => {
+  const batContent = getWindowsBridgeBat();
+  res.setHeader('Content-Type', 'application/bat; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="slackc-escaner-windows.bat"');
+  res.send(batContent);
+});
+
+// POST /api/cartera/:id/escanear — capturar documento desde escáner conectado al servidor
+router.post('/:id/escanear', async (req, res) => {
+  try {
+    const existing = await CarteraItem.findById(req.params.id).lean();
+    if (!existing) return res.status(404).json({ ok: false, error: 'Registro no encontrado.' });
+
+    const { deviceId = '', dpi = 200, mode = 'Color', nombreArchivo = '' } = req.body || {};
+    const safeBase = String(nombreArchivo || `Escaneo_${existing.socio || 'doc'}`)
+      .replace(/[^a-zA-Z0-9._-]/g, '_')
+      .slice(0, 50);
+    const filename = `${Date.now()}_${Math.round(Math.random() * 1e6)}_${safeBase}.png`;
+    const destPath = path.join(CARTERA_UPLOAD_DIR, filename);
+
+    await scanOnServer({ deviceId, dpi, mode, destPath });
+    const stat = fs.statSync(destPath);
+
+    const estadoCuenta = {
+      url: `/uploads/cartera/${filename}`,
+      nombre: `${safeBase}.png`,
+      mimetype: 'image/png',
+      tamano: stat.size,
+      fechaSubida: new Date(),
+    };
+
+    const prevArchivos = Array.isArray(existing.historialEstadosCuenta) ? existing.historialEstadosCuenta : [];
+    const baseArchivos =
+      prevArchivos.length === 0 && existing.estadoCuenta && existing.estadoCuenta.url
+        ? [existing.estadoCuenta]
+        : prevArchivos;
+
+    const historialEstadosCuenta = [estadoCuenta, ...baseArchivos];
+
+    const doc = await CarteraItem.findByIdAndUpdate(
+      req.params.id,
+      { $set: { estadoCuenta, historialEstadosCuenta, seguimientoCobranza: true } },
+      { new: true }
+    ).lean();
+
+    const socioNorm = normalizarClave(doc.socio);
+    const prestamoNorm = normalizarClave(doc.prestamo);
+    await CarteraAsignacion.findOneAndUpdate(
+      { cartera: doc.cartera, prestamoNorm, socioNorm },
+      {
+        $set: {
+          cartera: doc.cartera,
+          prestamoNorm,
+          socioNorm,
+          estadoCuenta,
+          historialEstadosCuenta: doc.historialEstadosCuenta,
+          seguimientoCobranza: true,
+        },
+      },
+      { upsert: true }
+    );
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('cartera_actualizada', { cartera: doc.cartera, itemId: doc._id.toString() });
+    }
+
+    res.json({ ok: true, data: doc });
+  } catch (err) {
+    console.error('[Cartera] POST /:id/escanear:', err.message);
+    res.status(500).json({ ok: false, error: err.message || 'No se pudo escanear el documento.' });
   }
 });
 

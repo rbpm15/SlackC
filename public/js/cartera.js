@@ -104,6 +104,24 @@
     const detEstadoCuentaFile = document.getElementById('detEstadoCuentaFile');
     const btnUploadEstadoCuenta = document.getElementById('btnUploadEstadoCuenta');
     const detEstadoCuentaPreview = document.getElementById('detEstadoCuentaPreview');
+    const btnOpenScanModal = document.getElementById('btnOpenScanModal');
+    const scanModal = document.getElementById('carteraScanModal');
+    const btnCloseScanModal = document.getElementById('btnCloseScanModal');
+    const scanDeviceSelect = document.getElementById('scanDeviceSelect');
+    const btnRefreshScanners = document.getElementById('btnRefreshScanners');
+    const scanDpiSelect = document.getElementById('scanDpiSelect');
+    const scanModeSelect = document.getElementById('scanModeSelect');
+    const scanFileName = document.getElementById('scanFileName');
+    const scanBridgeHelp = document.getElementById('scanBridgeHelp');
+    const btnStartPrinterScan = document.getElementById('btnStartPrinterScan');
+    const scanCamFileName = document.getElementById('scanCamFileName');
+    const scanCameraVideo = document.getElementById('scanCameraVideo');
+    const btnCaptureCamera = document.getElementById('btnCaptureCamera');
+    const scanPreviewWrap = document.getElementById('scanPreviewWrap');
+    const scanPreviewImg = document.getElementById('scanPreviewImg');
+    const btnDiscardScan = document.getElementById('btnDiscardScan');
+    const btnSaveScannedDoc = document.getElementById('btnSaveScannedDoc');
+    const scanStatusMsg = document.getElementById('scanStatusMsg');
     const btnSaveConvenio = document.getElementById('btnSaveConvenio');
     const detConvenioFeedback = document.getElementById('detConvenioFeedback');
     const btnAgendarSocio = document.getElementById('btnAgendarSocio');
@@ -425,8 +443,249 @@
         detEstadoCuentaFile.value = '';
         if (btnUploadEstadoCuenta) {
           btnUploadEstadoCuenta.disabled = false;
-          btnUploadEstadoCuenta.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg> Adjuntar archivo`;
+          btnUploadEstadoCuenta.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg> Adjuntar`;
         }
+      }
+    });
+
+    // ── Escáner de Impresora y Cámara para Seguimiento Cobranza ────
+    let scanStream = null;
+    let scannedBlob = null;
+    let scannedFilename = 'Documento_Escaneado.png';
+    let scannedPreviewUrl = '';
+
+    function stopScanCamera() {
+      if (scanStream) {
+        scanStream.getTracks().forEach(t => t.stop());
+        scanStream = null;
+      }
+      if (scanCameraVideo) scanCameraVideo.srcObject = null;
+    }
+
+    function resetScanPreview() {
+      scannedBlob = null;
+      if (scannedPreviewUrl) {
+        URL.revokeObjectURL(scannedPreviewUrl);
+        scannedPreviewUrl = '';
+      }
+      if (scanPreviewWrap) scanPreviewWrap.style.display = 'none';
+      if (scanPreviewImg) scanPreviewImg.src = '';
+    }
+
+    async function cargarEscaneresDisponibles() {
+      if (!scanDeviceSelect) return;
+      scanDeviceSelect.innerHTML = '<option value="">Buscando escáneres...</option>';
+      if (scanStatusMsg) scanStatusMsg.textContent = '';
+      const devices = [];
+
+      // 1) Intentar puente local Windows (http://127.0.0.1:17420)
+      try {
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 1500);
+        const rLocal = await fetch('http://127.0.0.1:17420/scanners', { signal: ctrl.signal });
+        clearTimeout(t);
+        const dLocal = await rLocal.json();
+        if (dLocal.ok && Array.isArray(dLocal.devices)) {
+          dLocal.devices.forEach(dev => {
+            devices.push({ id: dev.id, name: `${dev.name} (PC Local Windows)`, source: 'windows-wia' });
+          });
+        }
+      } catch {
+        // Puente local no activo en esta PC
+      }
+
+      // 2) Intentar escáneres conectados al servidor
+      try {
+        const rSrv = await fetch('/api/cartera/scanner/devices');
+        const dSrv = await rSrv.json();
+        if (dSrv.ok && Array.isArray(dSrv.devices)) {
+          dSrv.devices.forEach(dev => {
+            devices.push({ id: dev.id, name: `${dev.name} (Servidor)`, source: dev.source || 'server' });
+          });
+        }
+      } catch {
+        // Ignorar
+      }
+
+      if (devices.length === 0) {
+        scanDeviceSelect.innerHTML = '<option value="">— No se detectaron escáneres —</option>';
+        if (scanBridgeHelp) scanBridgeHelp.style.display = 'flex';
+      } else {
+        if (scanBridgeHelp) scanBridgeHelp.style.display = 'none';
+        scanDeviceSelect.innerHTML = devices
+          .map(d => `<option value="${escapeHtml(d.id)}" data-source="${escapeHtml(d.source)}">${escapeHtml(d.name)}</option>`)
+          .join('');
+      }
+    }
+
+    async function startScanCamera() {
+      stopScanCamera();
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        if (scanStatusMsg) scanStatusMsg.textContent = 'Tu navegador no permite acceso a la cámara.';
+        return;
+      }
+      try {
+        scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        if (scanCameraVideo) scanCameraVideo.srcObject = scanStream;
+        if (scanStatusMsg) scanStatusMsg.textContent = '';
+      } catch (err) {
+        if (scanStatusMsg) scanStatusMsg.textContent = 'No se pudo abrir la cámara: ' + err.message;
+      }
+    }
+
+    function openScanModal() {
+      if (!state.selectedItem || !scanModal) return;
+      resetScanPreview();
+      const baseName = `Estado_Cuenta_${String(state.selectedItem.socio || 'socio').replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+      if (scanFileName) scanFileName.value = baseName;
+      if (scanCamFileName) scanCamFileName.value = baseName;
+      if (scanStatusMsg) scanStatusMsg.textContent = '';
+      scanModal.style.display = 'flex';
+      document.querySelectorAll('.cartera-scan-tab').forEach(t => t.classList.toggle('active', t.dataset.scanTab === 'printer'));
+      document.getElementById('scanTabPrinter').style.display = 'flex';
+      document.getElementById('scanTabCamera').style.display = 'none';
+      cargarEscaneresDisponibles();
+    }
+
+    function closeScanModal() {
+      stopScanCamera();
+      resetScanPreview();
+      if (scanModal) scanModal.style.display = 'none';
+    }
+
+    btnOpenScanModal?.addEventListener('click', openScanModal);
+    btnCloseScanModal?.addEventListener('click', closeScanModal);
+    btnRefreshScanners?.addEventListener('click', cargarEscaneresDisponibles);
+
+    document.querySelectorAll('.cartera-scan-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        const target = tab.dataset.scanTab;
+        document.querySelectorAll('.cartera-scan-tab').forEach(t => t.classList.toggle('active', t === tab));
+        resetScanPreview();
+        if (target === 'camera') {
+          document.getElementById('scanTabPrinter').style.display = 'none';
+          document.getElementById('scanTabCamera').style.display = 'flex';
+          startScanCamera();
+        } else {
+          stopScanCamera();
+          document.getElementById('scanTabPrinter').style.display = 'flex';
+          document.getElementById('scanTabCamera').style.display = 'none';
+        }
+      });
+    });
+
+    btnStartPrinterScan?.addEventListener('click', async () => {
+      if (!state.selectedItem) return;
+      const selOpt = scanDeviceSelect?.selectedOptions?.[0];
+      const deviceId = scanDeviceSelect?.value || '';
+      const source = selOpt?.dataset?.source || '';
+      if (!deviceId) {
+        if (scanStatusMsg) scanStatusMsg.textContent = 'No hay escáner seleccionado. Conecta tu impresora o usa la pestaña Cámara.';
+        return;
+      }
+
+      const dpi = Number(scanDpiSelect?.value || 200);
+      const mode = scanModeSelect?.value || 'Color';
+      const nombreBase = (scanFileName?.value || 'Escaneo').trim().replace(/[^a-zA-Z0-9._-]/g, '_');
+
+      btnStartPrinterScan.disabled = true;
+      btnStartPrinterScan.textContent = 'Escaneando...';
+      if (scanStatusMsg) scanStatusMsg.textContent = 'Capturando documento desde el escáner...';
+
+      try {
+        if (source === 'windows-wia') {
+          const r = await fetch('http://127.0.0.1:17420/scan', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ deviceId, dpi, mode }),
+          });
+          if (!r.ok) {
+            const errJson = await r.json().catch(() => ({}));
+            throw new Error(errJson.error || 'Error en el conector de escáner Windows.');
+          }
+          const blob = await r.blob();
+          resetScanPreview();
+          scannedBlob = blob;
+          scannedFilename = `${nombreBase}.png`;
+          scannedPreviewUrl = URL.createObjectURL(blob);
+          if (scanPreviewImg) scanPreviewImg.src = scannedPreviewUrl;
+          if (scanPreviewWrap) scanPreviewWrap.style.display = 'flex';
+          if (scanStatusMsg) scanStatusMsg.textContent = '✓ Documento escaneado. Revisa la vista previa y presiona Guardar.';
+        } else {
+          const r = await fetch(`/api/cartera/${encodeURIComponent(state.selectedItem._id)}/escanear`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ deviceId, dpi, mode, nombreArchivo: nombreBase }),
+          });
+          const data = await r.json();
+          if (!data.ok || !data.data) throw new Error(data.error || 'No se pudo escanear.');
+          state.selectedItem = data.data;
+          renderEstadoCuentaPreview(data.data);
+          if (detSeguimientoFeedback) detSeguimientoFeedback.textContent = '✓ Documento escaneado y guardado';
+          closeScanModal();
+          await cargarCartera();
+        }
+      } catch (err) {
+        if (scanStatusMsg) scanStatusMsg.textContent = 'Error: ' + err.message;
+      } finally {
+        btnStartPrinterScan.disabled = false;
+        btnStartPrinterScan.textContent = 'Capturar desde Escáner';
+      }
+    });
+
+    btnCaptureCamera?.addEventListener('click', () => {
+      if (!scanCameraVideo || !scanCameraVideo.videoWidth) {
+        if (scanStatusMsg) scanStatusMsg.textContent = 'Espera a que la cámara muestre imagen.';
+        return;
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = scanCameraVideo.videoWidth;
+      canvas.height = scanCameraVideo.videoHeight;
+      canvas.getContext('2d').drawImage(scanCameraVideo, 0, 0);
+      canvas.toBlob((blob) => {
+        if (!blob) return;
+        resetScanPreview();
+        const nombreBase = (scanCamFileName?.value || 'Documento_Camara').trim().replace(/[^a-zA-Z0-9._-]/g, '_');
+        scannedBlob = blob;
+        scannedFilename = `${nombreBase}.png`;
+        scannedPreviewUrl = URL.createObjectURL(blob);
+        if (scanPreviewImg) scanPreviewImg.src = scannedPreviewUrl;
+        if (scanPreviewWrap) scanPreviewWrap.style.display = 'flex';
+        if (scanStatusMsg) scanStatusMsg.textContent = '✓ Foto capturada. Presiona Guardar en Seguimiento.';
+      }, 'image/png');
+    });
+
+    btnDiscardScan?.addEventListener('click', () => {
+      resetScanPreview();
+      if (scanStatusMsg) scanStatusMsg.textContent = '';
+    });
+
+    btnSaveScannedDoc?.addEventListener('click', async () => {
+      if (!state.selectedItem || !scannedBlob) return;
+      btnSaveScannedDoc.disabled = true;
+      btnSaveScannedDoc.textContent = 'Guardando...';
+      try {
+        const fd = new FormData();
+        fd.append('archivo', scannedBlob, scannedFilename);
+        const res = await fetch(`/api/cartera/${encodeURIComponent(state.selectedItem._id)}/estado-cuenta`, {
+          method: 'POST',
+          body: fd,
+        });
+        const data = await res.json();
+        if (data.ok && data.data) {
+          state.selectedItem = data.data;
+          renderEstadoCuentaPreview(data.data);
+          if (detSeguimientoFeedback) detSeguimientoFeedback.textContent = '✓ Documento escaneado guardado';
+          closeScanModal();
+          await cargarCartera();
+        } else {
+          if (scanStatusMsg) scanStatusMsg.textContent = data.error || 'No se pudo guardar el documento.';
+        }
+      } catch (err) {
+        if (scanStatusMsg) scanStatusMsg.textContent = 'Error guardando: ' + err.message;
+      } finally {
+        btnSaveScannedDoc.disabled = false;
+        btnSaveScannedDoc.textContent = 'Guardar en Seguimiento';
       }
     });
 

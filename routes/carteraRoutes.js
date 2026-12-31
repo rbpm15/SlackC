@@ -9,7 +9,7 @@ const CarteraItem = require('../models/CarteraItem');
 const CarteraMeta = require('../models/CarteraMeta');
 const CarteraAsignacion = require('../models/CarteraAsignacion');
 const { importarExcelCartera, recalcularMetaCartera, normalizarClave } = require('../services/carteraService');
-const { listServerScanners, scanOnServer, getWindowsBridgeBat, checkEsclScanner, scanEsclByIp } = require('../services/scannerService');
+const { listServerScanners, scanOnServer, getWindowsBridgeBat, checkEsclScanner, discoverEsclScanners, scanEsclByIp } = require('../services/scannerService');
 
 const router = Router();
 
@@ -700,11 +700,16 @@ router.delete('/:id/estado-cuenta', async (req, res) => {
   }
 });
 
-// GET /api/cartera/scanner/devices — listar escáneres conectados al servidor
-router.get('/scanner/devices', async (_req, res) => {
+// GET /api/cartera/scanner/devices — listar escáneres locales y de red (192.168.0.120-254)
+router.get('/scanner/devices', async (req, res) => {
   try {
-    const info = await listServerScanners();
-    res.json(info);
+    const forceRefresh = req.query.refresh === '1';
+    const [info, netScanners] = await Promise.all([
+      listServerScanners(),
+      discoverEsclScanners({ forceRefresh }),
+    ]);
+    const combined = [...(info.devices || []), ...(netScanners || [])];
+    res.json({ ok: true, platform: info.platform, devices: combined });
   } catch (err) {
     res.status(500).json({ ok: false, devices: [], error: err.message });
   }

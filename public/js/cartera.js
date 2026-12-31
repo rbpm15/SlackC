@@ -474,47 +474,58 @@
       if (scanPreviewImg) scanPreviewImg.src = '';
     }
 
-    async function cargarEscaneresDisponibles() {
+    async function cargarEscaneresDisponibles(forceRefresh = false) {
       if (!scanDeviceSelect) return;
-      scanDeviceSelect.innerHTML = '<option value="">Buscando escáneres...</option>';
+      scanDeviceSelect.innerHTML = '<option value="">Buscando escáneres en red (192.168.0.120-254)...</option>';
       if (scanStatusMsg) scanStatusMsg.textContent = '';
       const devices = [];
+      const seenIds = new Set();
 
       // 1) Intentar puente local Windows (http://127.0.0.1:17420)
       try {
         const ctrl = new AbortController();
-        const t = setTimeout(() => ctrl.abort(), 1500);
+        const t = setTimeout(() => ctrl.abort(), 1200);
         const rLocal = await fetch('http://127.0.0.1:17420/scanners', { signal: ctrl.signal });
         clearTimeout(t);
         const dLocal = await rLocal.json();
         if (dLocal.ok && Array.isArray(dLocal.devices)) {
           dLocal.devices.forEach(dev => {
-            devices.push({ id: dev.id, name: `${dev.name} (PC Local Windows)`, source: 'windows-wia' });
+            if (!seenIds.has(dev.id)) {
+              seenIds.add(dev.id);
+              devices.push({ id: dev.id, name: `${dev.name} (PC Local Windows)`, source: 'windows-wia' });
+            }
           });
         }
       } catch {
         // Puente local no activo en esta PC
       }
 
-      // 2) Intentar escáneres conectados al servidor
+      // 2) Escáneres conectados al servidor + autodetección eSCL 192.168.0.120-254
       try {
-        const rSrv = await fetch('/api/cartera/scanner/devices');
+        const rSrv = await fetch(`/api/cartera/scanner/devices${forceRefresh ? '?refresh=1' : ''}`);
         const dSrv = await rSrv.json();
         if (dSrv.ok && Array.isArray(dSrv.devices)) {
           dSrv.devices.forEach(dev => {
-            devices.push({ id: dev.id, name: `${dev.name} (Servidor)`, source: dev.source || 'server' });
+            if (!seenIds.has(dev.id)) {
+              seenIds.add(dev.id);
+              devices.push({
+                id: dev.id,
+                name: dev.source === 'escl-ip' ? dev.name : `${dev.name} (Servidor)`,
+                source: dev.source || 'server',
+              });
+            }
           });
         }
       } catch {
         // Ignorar
       }
 
-      // 3) Si hay IP guardada en localStorage, agregarla como opción eSCL directa
+      // 3) Si hay IP manual guardada en localStorage que no salió en el rango, agregarla también
       const savedIp = localStorage.getItem('slackc_printer_ip') || '';
       if (scanPrinterIpInput && !scanPrinterIpInput.value && savedIp) {
         scanPrinterIpInput.value = savedIp;
       }
-      if (savedIp) {
+      if (savedIp && !seenIds.has(`escl::${savedIp}`)) {
         devices.push({ id: `escl::${savedIp}`, name: `Impresora de red (${savedIp} · eSCL)`, source: 'escl-ip' });
       }
 
@@ -522,7 +533,7 @@
         scanDeviceSelect.innerHTML = '<option value="">— No se detectaron escáneres —</option>';
         if (scanBridgeHelp) scanBridgeHelp.style.display = 'flex';
       } else {
-        if (scanBridgeHelp) scanBridgeHelp.style.display = devices.some(d => d.source === 'windows-wia') ? 'none' : 'flex';
+        if (scanBridgeHelp) scanBridgeHelp.style.display = (devices.some(d => d.source === 'windows-wia' || d.source === 'escl-ip')) ? 'none' : 'flex';
         scanDeviceSelect.innerHTML = devices
           .map(d => `<option value="${escapeHtml(d.id)}" data-source="${escapeHtml(d.source)}">${escapeHtml(d.name)}</option>`)
           .join('');
@@ -592,7 +603,7 @@
 
     btnOpenScanModal?.addEventListener('click', openScanModal);
     btnCloseScanModal?.addEventListener('click', closeScanModal);
-    btnRefreshScanners?.addEventListener('click', cargarEscaneresDisponibles);
+    btnRefreshScanners?.addEventListener('click', () => cargarEscaneresDisponibles(true));
 
     document.querySelectorAll('.cartera-scan-tab').forEach(tab => {
       tab.addEventListener('click', () => {

@@ -205,9 +205,25 @@ function getWindowsBridgeBat() {
 }
 
 /**
+ * Extrae etiquetas XML de modelo/nombre/ubicación sin depender del prefijo de namespace.
+ */
+function parseEsclInfo(xml, cleanIp) {
+  const getTag = (tag) => {
+    const re = new RegExp(`<(?:\\w+:)?${tag}>([^<]+)<\\/(?:\\w+:)?${tag}>`, 'i');
+    const m = xml.match(re);
+    return m ? m[1].trim() : '';
+  };
+  const makeModel = getTag('MakeAndModel') || getTag('ModelName') || getTag('FriendlyName') || getTag('ScannerName');
+  const location = getTag('Location');
+  const baseName = makeModel || `Impresora eSCL`;
+  const fullName = location ? `${baseName} (${location}) — ${cleanIp}` : `${baseName} — ${cleanIp}`;
+  return { makeModel: baseName, location, fullName };
+}
+
+/**
  * Prueba conectividad eSCL (AirScan) contra una IP de impresora en red desde el servidor Linux.
  */
-function checkEsclScanner(ip) {
+function checkEsclScanner(ip, timeoutMs = 3000) {
   const cleanIp = String(ip || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
   if (!cleanIp) return Promise.resolve({ ok: false, error: 'IP inválida.' });
 
@@ -220,7 +236,7 @@ function checkEsclScanner(ip) {
           port,
           path: '/eSCL/ScannerCapabilities',
           method: 'GET',
-          timeout: 3500,
+          timeout: timeoutMs,
           rejectUnauthorized: false,
         },
         (res) => {
@@ -228,8 +244,8 @@ function checkEsclScanner(ip) {
           res.on('data', (c) => (body += c));
           res.on('end', () => {
             if (res.statusCode >= 200 && res.statusCode < 300 && /ScannerCapabilities/i.test(body)) {
-              const m = body.match(/<pwg:MakeAndModel>([^<]+)<\/pwg:MakeAndModel>/i);
-              resolve({ ok: true, proto, port, name: m ? m[1].trim() : `Escáner IP (${cleanIp})` });
+              const info = parseEsclInfo(body, cleanIp);
+              resolve({ ok: true, ip: cleanIp, proto, port, name: info.fullName, model: info.makeModel });
             } else {
               resolve({ ok: false });
             }
@@ -245,6 +261,45 @@ function checkEsclScanner(ip) {
     });
 
   return tryProto('http', 80).then((r) => (r.ok ? r : tryProto('https', 443)));
+}
+
+let esclCache = { ts: 0, devices: [] };
+const ESCL_CACHE_TTL_MS = 120 * 1000;
+
+/**
+ * Escanea automáticamente el rango 192.168.0.120 - 192.168.0.254 buscando impresoras eSCL.
+ */
+async function discoverEsclScanners({ subnet = '192.168.0', startIp = 120, endIp = 254, forceRefresh = false } = {}) {
+  const now = Date.now();
+  if (!forceRefresh && esclCache.devices.length > 0 && (now - esclCache.ts) < ESCL_CACHE_TTL_MS) {
+    return esclCache.devices;
+  }
+
+  const ips = [];
+  for (let i = startIp; i <= endIp; i++) {
+    ips.push(`${subnet}.${i}`);
+  }
+
+  const found = [];
+  const CONCURRENCY = 28;
+  for (let i = 0; i < ips.length; i += CONCURRENCY) {
+    const batch = ips.slice(i, i + CONCURRENCY);
+    const results = await Promise.all(batch.map((ip) => checkEsclScanner(ip, 1100)));
+    results.forEach((r) => {
+      if (r && r.ok) {
+        found.push({
+          id: `escl::${r.ip}`,
+          ip: r.ip,
+          name: r.name,
+          model: r.model,
+          source: 'escl-ip',
+        });
+      }
+    });
+  }
+
+  esclCache = { ts: Date.now(), devices: found };
+  return found;
 }
 
 /**
@@ -352,6 +407,7 @@ module.exports = {
   scanOnServer,
   getWindowsBridgeBat,
   checkEsclScanner,
+  discoverEsclScanners,
   scanEsclByIp,
 };
 

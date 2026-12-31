@@ -325,7 +325,10 @@ router.patch('/:id/convenio', async (req, res) => {
     const socioNorm = normalizarClave(doc.socio);
     const prestamoNorm = normalizarClave(doc.prestamo);
     const tieneEstadoCuenta = Boolean(doc.estadoCuenta && doc.estadoCuenta.url);
-    if (rawTipo || finalPromo || rawColor || finalSeguimiento || finalNotas || tieneEstadoCuenta) {
+    const tieneHistorial =
+      (Array.isArray(doc.historialNotas) && doc.historialNotas.length > 0) ||
+      (Array.isArray(doc.historialEstadosCuenta) && doc.historialEstadosCuenta.length > 0);
+    if (rawTipo || finalPromo || rawColor || finalSeguimiento || finalNotas || tieneEstadoCuenta || tieneHistorial) {
       await CarteraAsignacion.findOneAndUpdate(
         { cartera: doc.cartera, prestamoNorm, socioNorm },
         {
@@ -384,7 +387,111 @@ router.patch('/:id/tipo-pago', async (req, res) => {
   }
 });
 
-// POST /api/cartera/:id/estado-cuenta — adjuntar estado de cuenta para seguimiento de cobranza
+// POST /api/cartera/:id/notas — agregar nota al historial con fecha y usuario
+router.post('/:id/notas', async (req, res) => {
+  try {
+    const texto = String(req.body?.texto || '').trim();
+    const usuario = String(req.body?.usuario || '').trim();
+    if (!texto) {
+      return res.status(400).json({ ok: false, error: 'Escribe una nota antes de guardar.' });
+    }
+
+    const existing = await CarteraItem.findById(req.params.id).lean();
+    if (!existing) return res.status(404).json({ ok: false, error: 'Registro no encontrado.' });
+
+    const nuevaNota = {
+      texto,
+      fecha: new Date(),
+      usuario,
+    };
+
+    const historialPrev = Array.isArray(existing.historialNotas) ? existing.historialNotas : [];
+    // Migrar nota legacy si existía y aún no había historial
+    const baseHistorial =
+      historialPrev.length === 0 && existing.notasSeguimiento
+        ? [{ texto: existing.notasSeguimiento, fecha: existing.updatedAt || new Date(), usuario: '' }]
+        : historialPrev;
+
+    const historialNotas = [nuevaNota, ...baseHistorial];
+
+    const doc = await CarteraItem.findByIdAndUpdate(
+      req.params.id,
+      {
+        $set: {
+          historialNotas,
+          notasSeguimiento: texto,
+          seguimientoCobranza: true,
+        },
+      },
+      { new: true }
+    ).lean();
+
+    const socioNorm = normalizarClave(doc.socio);
+    const prestamoNorm = normalizarClave(doc.prestamo);
+    await CarteraAsignacion.findOneAndUpdate(
+      { cartera: doc.cartera, prestamoNorm, socioNorm },
+      {
+        $set: {
+          cartera: doc.cartera,
+          prestamoNorm,
+          socioNorm,
+          historialNotas: doc.historialNotas,
+          notasSeguimiento: texto,
+          seguimientoCobranza: true,
+        },
+      },
+      { upsert: true }
+    );
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('cartera_actualizada', { cartera: doc.cartera, itemId: doc._id.toString() });
+    }
+
+    res.json({ ok: true, data: doc });
+  } catch (err) {
+    console.error('[Cartera] POST /:id/notas:', err.message);
+    res.status(500).json({ ok: false, error: 'Error guardando nota.' });
+  }
+});
+
+// DELETE /api/cartera/:id/notas/:notaId — eliminar una nota del historial
+router.delete('/:id/notas/:notaId', async (req, res) => {
+  try {
+    const existing = await CarteraItem.findById(req.params.id).lean();
+    if (!existing) return res.status(404).json({ ok: false, error: 'Registro no encontrado.' });
+
+    const historialNotas = (existing.historialNotas || []).filter(
+      n => String(n._id) !== String(req.params.notaId)
+    );
+    const ultimaNota = historialNotas[0]?.texto || '';
+
+    const doc = await CarteraItem.findByIdAndUpdate(
+      req.params.id,
+      { $set: { historialNotas, notasSeguimiento: ultimaNota } },
+      { new: true }
+    ).lean();
+
+    const socioNorm = normalizarClave(doc.socio);
+    const prestamoNorm = normalizarClave(doc.prestamo);
+    await CarteraAsignacion.findOneAndUpdate(
+      { cartera: doc.cartera, prestamoNorm, socioNorm },
+      { $set: { historialNotas: doc.historialNotas, notasSeguimiento: ultimaNota } }
+    );
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('cartera_actualizada', { cartera: doc.cartera, itemId: doc._id.toString() });
+    }
+
+    res.json({ ok: true, data: doc });
+  } catch (err) {
+    console.error('[Cartera] DELETE /:id/notas/:notaId:', err.message);
+    res.status(500).json({ ok: false, error: 'Error eliminando nota.' });
+  }
+});
+
+// POST /api/cartera/:id/estado-cuenta — adjuntar estado de cuenta al historial para seguimiento de cobranza
 router.post('/:id/estado-cuenta', (req, res) => {
   uploadEstadoCuenta.single('archivo')(req, res, async (err) => {
     if (err) {
@@ -400,12 +507,6 @@ router.post('/:id/estado-cuenta', (req, res) => {
         return res.status(404).json({ ok: false, error: 'Registro no encontrado.' });
       }
 
-      // Eliminar archivo anterior si existía
-      if (existing.estadoCuenta && existing.estadoCuenta.url) {
-        const prevPath = path.join(__dirname, '../public', existing.estadoCuenta.url);
-        fs.unlink(prevPath, () => {});
-      }
-
       const estadoCuenta = {
         url: `/uploads/cartera/${req.file.filename}`,
         nombre: req.file.originalname,
@@ -414,9 +515,17 @@ router.post('/:id/estado-cuenta', (req, res) => {
         fechaSubida: new Date(),
       };
 
+      const prevArchivos = Array.isArray(existing.historialEstadosCuenta) ? existing.historialEstadosCuenta : [];
+      const baseArchivos =
+        prevArchivos.length === 0 && existing.estadoCuenta && existing.estadoCuenta.url
+          ? [existing.estadoCuenta]
+          : prevArchivos;
+
+      const historialEstadosCuenta = [estadoCuenta, ...baseArchivos];
+
       const doc = await CarteraItem.findByIdAndUpdate(
         req.params.id,
-        { $set: { estadoCuenta, seguimientoCobranza: true } },
+        { $set: { estadoCuenta, historialEstadosCuenta, seguimientoCobranza: true } },
         { new: true }
       ).lean();
 
@@ -430,6 +539,7 @@ router.post('/:id/estado-cuenta', (req, res) => {
             prestamoNorm,
             socioNorm,
             estadoCuenta,
+            historialEstadosCuenta: doc.historialEstadosCuenta,
             seguimientoCobranza: true,
           },
         },
@@ -447,6 +557,49 @@ router.post('/:id/estado-cuenta', (req, res) => {
       res.status(500).json({ ok: false, error: 'Error guardando estado de cuenta.' });
     }
   });
+});
+
+// DELETE /api/cartera/:id/estado-cuenta/:archivoId — eliminar un archivo específico del historial
+router.delete('/:id/estado-cuenta/:archivoId', async (req, res) => {
+  try {
+    const existing = await CarteraItem.findById(req.params.id).lean();
+    if (!existing) return res.status(404).json({ ok: false, error: 'Registro no encontrado.' });
+
+    const prevArchivos = Array.isArray(existing.historialEstadosCuenta) ? existing.historialEstadosCuenta : [];
+    const target = prevArchivos.find(a => String(a._id) === String(req.params.archivoId));
+    if (target && target.url) {
+      const filePath = path.join(__dirname, '../public', target.url);
+      fs.unlink(filePath, () => {});
+    }
+
+    const historialEstadosCuenta = prevArchivos.filter(
+      a => String(a._id) !== String(req.params.archivoId)
+    );
+    const ultimo = historialEstadosCuenta[0] || { url: '', nombre: '', mimetype: '', tamano: 0, fechaSubida: null };
+
+    const doc = await CarteraItem.findByIdAndUpdate(
+      req.params.id,
+      { $set: { historialEstadosCuenta, estadoCuenta: ultimo } },
+      { new: true }
+    ).lean();
+
+    const socioNorm = normalizarClave(doc.socio);
+    const prestamoNorm = normalizarClave(doc.prestamo);
+    await CarteraAsignacion.findOneAndUpdate(
+      { cartera: doc.cartera, prestamoNorm, socioNorm },
+      { $set: { historialEstadosCuenta: doc.historialEstadosCuenta, estadoCuenta: ultimo } }
+    );
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('cartera_actualizada', { cartera: doc.cartera, itemId: doc._id.toString() });
+    }
+
+    res.json({ ok: true, data: doc });
+  } catch (err) {
+    console.error('[Cartera] DELETE /:id/estado-cuenta/:archivoId:', err.message);
+    res.status(500).json({ ok: false, error: 'Error eliminando archivo.' });
+  }
 });
 
 // DELETE /api/cartera/:id/estado-cuenta — quitar estado de cuenta adjunto

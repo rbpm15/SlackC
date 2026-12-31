@@ -97,6 +97,7 @@
     const detSeguimientoBox = document.getElementById('detSeguimientoBox');
     const detConvenioCard = document.getElementById('detConvenioCard');
     const detNotasSeguimiento = document.getElementById('detNotasSeguimiento');
+    const detNotasHistorial = document.getElementById('detNotasHistorial');
     const btnSaveNotasSeguimiento = document.getElementById('btnSaveNotasSeguimiento');
     const btnSalirSeguimiento = document.getElementById('btnSalirSeguimiento');
     const detSeguimientoFeedback = document.getElementById('detSeguimientoFeedback');
@@ -250,7 +251,7 @@
           });
         }
         if (detSeguimientoBox) {
-          detSeguimientoBox.style.display = state.convenio === 'SEGUIMIENTO' && state.selectedItem ? 'block' : 'none';
+          detSeguimientoBox.style.display = state.convenio === 'SEGUIMIENTO' && state.selectedItem ? 'flex' : 'none';
         }
         if (detConvenioCard) {
           detConvenioCard.style.display = state.convenio === 'SEGUIMIENTO' ? 'none' : 'flex';
@@ -334,18 +335,25 @@
 
     btnSaveNotasSeguimiento?.addEventListener('click', async () => {
       if (!state.selectedItem) return;
-      const notasSeguimiento = detNotasSeguimiento ? detNotasSeguimiento.value.trim() : '';
+      const texto = detNotasSeguimiento ? detNotasSeguimiento.value.trim() : '';
+      if (!texto) {
+        if (detSeguimientoFeedback) detSeguimientoFeedback.textContent = 'Escribe una nota primero.';
+        return;
+      }
+      const usuario = document.getElementById('profileNameDisplay')?.textContent?.trim() || '';
       btnSaveNotasSeguimiento.disabled = true;
       try {
-        const res = await fetch(`/api/cartera/${encodeURIComponent(state.selectedItem._id)}/convenio`, {
-          method: 'PATCH',
+        const res = await fetch(`/api/cartera/${encodeURIComponent(state.selectedItem._id)}/notas`, {
+          method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ notasSeguimiento }),
+          body: JSON.stringify({ texto, usuario }),
         });
         const data = await res.json();
         if (data.ok && data.data) {
           state.selectedItem = data.data;
-          if (detSeguimientoFeedback) detSeguimientoFeedback.textContent = '✓ Nota guardada';
+          if (detNotasSeguimiento) detNotasSeguimiento.value = '';
+          renderNotasHistorial(data.data);
+          if (detSeguimientoFeedback) detSeguimientoFeedback.textContent = '✓ Nota agregada al historial';
           await cargarCartera();
         } else {
           alert(data.error || 'No se pudo guardar la nota.');
@@ -404,7 +412,7 @@
         if (data.ok && data.data) {
           state.selectedItem = data.data;
           if (detSeguimientoCheck) detSeguimientoCheck.checked = true;
-          if (detSeguimientoBox) detSeguimientoBox.style.display = state.convenio === 'SEGUIMIENTO' ? 'block' : 'none';
+          if (detSeguimientoBox) detSeguimientoBox.style.display = state.convenio === 'SEGUIMIENTO' ? 'flex' : 'none';
           renderEstadoCuentaPreview(data.data);
           if (detSeguimientoFeedback) detSeguimientoFeedback.textContent = '✓ Estado de cuenta adjuntado';
           await cargarCartera();
@@ -620,8 +628,12 @@
         const promoTag = it.creditoPromocion
           ? `<span class="conv-inline-tag">Créd. Promoción</span>`
           : '';
-        const tieneEstado = Boolean(it.estadoCuenta && it.estadoCuenta.url);
-        const tieneNotas = Boolean(it.notasSeguimiento);
+        const tieneEstado =
+          (Array.isArray(it.historialEstadosCuenta) && it.historialEstadosCuenta.length > 0) ||
+          Boolean(it.estadoCuenta && it.estadoCuenta.url);
+        const tieneNotas =
+          (Array.isArray(it.historialNotas) && it.historialNotas.length > 0) ||
+          Boolean(it.notasSeguimiento);
         const segTag = it.seguimientoCobranza
           ? `<span class="conv-inline-tag">Seg. Cobranza${tieneNotas ? ' 📝' : ''}${tieneEstado ? ' 📎' : ''}</span>`
           : '';
@@ -661,25 +673,115 @@
       });
     }
 
-    function renderEstadoCuentaPreview(it) {
-      if (!detEstadoCuentaPreview) return;
-      const ec = it && it.estadoCuenta;
-      if (!ec || !ec.url) {
-        detEstadoCuentaPreview.style.display = 'none';
-        detEstadoCuentaPreview.innerHTML = '';
+    function formatFechaHora(val) {
+      if (!val) return '';
+      const d = new Date(val);
+      if (isNaN(d.getTime())) return '';
+      return d.toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' });
+    }
+
+    function renderNotasHistorial(it) {
+      if (!detNotasHistorial) return;
+      let notas = Array.isArray(it && it.historialNotas) ? [...it.historialNotas] : [];
+      if (notas.length === 0 && it && it.notasSeguimiento) {
+        notas = [{ texto: it.notasSeguimiento, fecha: it.updatedAt || null, usuario: '' }];
+      }
+      if (notas.length === 0) {
+        detNotasHistorial.innerHTML = '<div class="det-history-empty">Sin notas registradas aún.</div>';
         return;
       }
-      detEstadoCuentaPreview.style.display = 'flex';
-      detEstadoCuentaPreview.innerHTML = `
-        <a href="${escapeHtml(ec.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(ec.nombre || 'Estado de cuenta')}">
-          📄 ${escapeHtml(ec.nombre || 'Estado de cuenta')}
-        </a>
-        <button type="button" class="det-file-del-btn" id="btnDeleteEstadoCuenta" title="Quitar archivo">&times;</button>
-      `;
-      const btnDel = document.getElementById('btnDeleteEstadoCuenta');
-      btnDel?.addEventListener('click', async () => {
+      detNotasHistorial.innerHTML = notas.map(n => {
+        const fechaTxt = formatFechaHora(n.fecha);
+        const metaParts = [fechaTxt, n.usuario].filter(Boolean).join(' · ');
+        return `
+          <div class="det-note-card">
+            <div class="det-note-meta">
+              <span>${escapeHtml(metaParts || 'Sin fecha')}</span>
+              ${n._id ? `<button type="button" class="det-file-del-btn" data-del-nota="${escapeHtml(n._id)}" title="Eliminar nota">&times;</button>` : ''}
+            </div>
+            <div class="det-note-text">${escapeHtml(n.texto || '')}</div>
+          </div>
+        `;
+      }).join('');
+
+      detNotasHistorial.querySelectorAll('[data-del-nota]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          if (!state.selectedItem) return;
+          btn.disabled = true;
+          try {
+            const res = await fetch(`/api/cartera/${encodeURIComponent(state.selectedItem._id)}/notas/${encodeURIComponent(btn.dataset.delNota)}`, {
+              method: 'DELETE',
+            });
+            const data = await res.json();
+            if (data.ok && data.data) {
+              state.selectedItem = data.data;
+              renderNotasHistorial(data.data);
+              if (detSeguimientoFeedback) detSeguimientoFeedback.textContent = '✓ Nota eliminada';
+              await cargarCartera();
+            } else {
+              alert(data.error || 'No se pudo eliminar la nota.');
+            }
+          } catch (err) {
+            alert('Error eliminando nota: ' + err.message);
+          }
+        });
+      });
+    }
+
+    function renderEstadoCuentaPreview(it) {
+      if (!detEstadoCuentaPreview) return;
+      let archivos = Array.isArray(it && it.historialEstadosCuenta) ? [...it.historialEstadosCuenta] : [];
+      if (archivos.length === 0 && it && it.estadoCuenta && it.estadoCuenta.url) {
+        archivos = [it.estadoCuenta];
+      }
+      if (archivos.length === 0) {
+        detEstadoCuentaPreview.innerHTML = '<div class="det-history-empty">Sin archivos adjuntos.</div>';
+        return;
+      }
+      detEstadoCuentaPreview.innerHTML = archivos.map(ec => {
+        const fechaTxt = formatFechaHora(ec.fechaSubida);
+        return `
+          <div class="det-file-preview">
+            <div class="det-file-info">
+              <a href="${escapeHtml(ec.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(ec.nombre || 'Estado de cuenta')}">
+                📄 ${escapeHtml(ec.nombre || 'Estado de cuenta')}
+              </a>
+              ${fechaTxt ? `<span class="det-file-date">${escapeHtml(fechaTxt)}</span>` : ''}
+            </div>
+            ${ec._id
+              ? `<button type="button" class="det-file-del-btn" data-del-archivo="${escapeHtml(ec._id)}" title="Eliminar archivo">&times;</button>`
+              : `<button type="button" class="det-file-del-btn" id="btnDeleteEstadoCuenta" title="Eliminar archivo">&times;</button>`}
+          </div>
+        `;
+      }).join('');
+
+      detEstadoCuentaPreview.querySelectorAll('[data-del-archivo]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          if (!state.selectedItem) return;
+          btn.disabled = true;
+          try {
+            const res = await fetch(`/api/cartera/${encodeURIComponent(state.selectedItem._id)}/estado-cuenta/${encodeURIComponent(btn.dataset.delArchivo)}`, {
+              method: 'DELETE',
+            });
+            const data = await res.json();
+            if (data.ok && data.data) {
+              state.selectedItem = data.data;
+              renderEstadoCuentaPreview(data.data);
+              if (detSeguimientoFeedback) detSeguimientoFeedback.textContent = '✓ Archivo eliminado';
+              await cargarCartera();
+            } else {
+              alert(data.error || 'No se pudo eliminar el archivo.');
+            }
+          } catch (err) {
+            alert('Error eliminando archivo: ' + err.message);
+          }
+        });
+      });
+
+      const btnDelLegacy = document.getElementById('btnDeleteEstadoCuenta');
+      btnDelLegacy?.addEventListener('click', async () => {
         if (!state.selectedItem) return;
-        btnDel.disabled = true;
+        btnDelLegacy.disabled = true;
         try {
           const res = await fetch(`/api/cartera/${encodeURIComponent(state.selectedItem._id)}/estado-cuenta`, {
             method: 'DELETE',
@@ -688,7 +790,7 @@
           if (data.ok && data.data) {
             state.selectedItem = data.data;
             renderEstadoCuentaPreview(data.data);
-            if (detSeguimientoFeedback) detSeguimientoFeedback.textContent = '✓ Estado de cuenta eliminado';
+            if (detSeguimientoFeedback) detSeguimientoFeedback.textContent = '✓ Archivo eliminado';
             await cargarCartera();
           } else {
             alert(data.error || 'No se pudo eliminar el archivo.');
@@ -722,10 +824,11 @@
       if (detConvenioSelect) detConvenioSelect.value = cTipo;
       if (detPromocionCheck) detPromocionCheck.checked = Boolean(it.creditoPromocion);
       if (detSeguimientoCheck) detSeguimientoCheck.checked = Boolean(it.seguimientoCobranza);
-      if (detNotasSeguimiento) detNotasSeguimiento.value = it.notasSeguimiento || '';
+      if (detNotasSeguimiento) detNotasSeguimiento.value = '';
       if (detSeguimientoFeedback) detSeguimientoFeedback.textContent = '';
-      if (detSeguimientoBox) detSeguimientoBox.style.display = state.convenio === 'SEGUIMIENTO' ? 'block' : 'none';
+      if (detSeguimientoBox) detSeguimientoBox.style.display = state.convenio === 'SEGUIMIENTO' ? 'flex' : 'none';
       if (detConvenioCard) detConvenioCard.style.display = state.convenio === 'SEGUIMIENTO' ? 'none' : 'flex';
+      renderNotasHistorial(it);
       renderEstadoCuentaPreview(it);
       if (detConvenioDiasWrap) detConvenioDiasWrap.style.display = cTipo === 'SEMANAL' ? 'block' : 'none';
       document.querySelectorAll('#detConvenioDiasGrid .det-dia-btn').forEach(b => {

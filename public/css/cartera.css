@@ -793,7 +793,7 @@ body.theme-dark .cartera-table thead th.active-sort {
 
 /* Ficha lateral de detalle */
 .cartera-detail-drawer {
-  width: 330px;
+  width: 420px;
   flex-shrink: 0;
   border-left: 1px solid var(--border-color, #E2E8F0);
   background: var(--bg-secondary, #F8FAFC);
@@ -923,32 +923,52 @@ body.theme-dark .cartera-table thead th.active-sort {
 
 /* Seguimiento de Cobranza en panel lateral (solo visible en pestaña Seguimiento Cobranza) */
 .det-seguimiento-box {
-  margin-bottom: 10px;
-  padding: 10px;
-  border: 1px solid var(--border-color, #CBD5E1);
-  border-radius: 10px;
-  background: var(--bg-secondary, #F8FAFC);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-color, #E2E8F0);
+  border-radius: 12px;
+  background: var(--bg-primary, #FFFFFF);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+.det-seg-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 .det-seg-title {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
-  color: var(--text-main);
-  margin-bottom: 6px;
+  color: var(--text-main, #1E293B);
 }
-.det-seguimiento-box > label {
-  display: block;
-  font-size: 11px;
-  font-weight: 700;
+.det-seg-section {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-color, #E2E8F0);
+}
+.det-seg-section > label,
+.det-seg-subhdr > span {
+  font-size: 11.5px;
+  font-weight: 600;
   color: var(--text-light);
-  margin-bottom: 4px;
+}
+.det-seg-subhdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 .det-notas-input {
   width: 100%;
   box-sizing: border-box;
   border: 1px solid var(--border-color, #CBD5E1);
-  border-radius: 6px;
-  padding: 6px 8px;
-  font-size: 12px;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12.5px;
   font-family: inherit;
   resize: vertical;
   background: var(--bg-secondary, #F8FAFC);
@@ -957,35 +977,73 @@ body.theme-dark .cartera-table thead th.active-sort {
 .det-notas-input:focus {
   outline: none;
   border-color: #2563EB;
-}
-.det-estado-cuenta-wrap {
-  margin-top: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.det-estado-cuenta-wrap > span {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--text-light);
+  background: var(--bg-primary, #FFFFFF);
 }
 .det-upload-ec-btn {
-  width: 100%;
+  font-size: 11.5px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+.det-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 190px;
+  overflow-y: auto;
+}
+.det-history-empty {
+  font-size: 11.5px;
+  color: var(--text-light);
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: var(--bg-secondary, #F8FAFC);
+  text-align: center;
+}
+.det-note-card {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg-secondary, #F8FAFC);
+  border: 1px solid var(--border-color, #E2E8F0);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.det-note-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-light);
+}
+.det-note-text {
   font-size: 12px;
-  padding: 6px 10px;
+  color: var(--text-main, #1E293B);
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 .det-file-preview {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  padding: 5px 8px;
-  border-radius: 6px;
-  background: var(--bg-secondary, #F1F5F9);
-  border: 1px solid var(--border-color, #CBD5E1);
-  font-size: 11.5px;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: var(--bg-secondary, #F8FAFC);
+  border: 1px solid var(--border-color, #E2E8F0);
+  font-size: 12px;
 }
-.det-file-preview a {
+.det-file-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.det-file-info a {
   color: #2563EB;
   font-weight: 600;
   text-decoration: none;
@@ -993,30 +1051,37 @@ body.theme-dark .cartera-table thead th.active-sort {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.det-file-preview a:hover {
+.det-file-info a:hover {
   text-decoration: underline;
+}
+.det-file-date {
+  font-size: 10.5px;
+  color: var(--text-light);
 }
 .det-file-del-btn {
   border: none;
   background: transparent;
-  color: #DC2626;
+  color: #94A3B8;
   cursor: pointer;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
   padding: 0 4px;
   line-height: 1;
+  flex-shrink: 0;
+}
+.det-file-del-btn:hover {
+  color: #DC2626;
 }
 .det-salir-seg-btn {
-  width: 100%;
-  margin-top: 10px;
-  padding: 7px 10px;
-  border-radius: 8px;
-  border: 1px solid rgba(220, 38, 38, 0.35);
+  padding: 4px 9px;
+  border-radius: 7px;
+  border: 1px solid rgba(220, 38, 38, 0.3);
   background: rgba(220, 38, 38, 0.06);
   color: #DC2626;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
   transition: background 0.15s, border-color 0.15s;
 }
 .det-salir-seg-btn:hover {
@@ -1035,7 +1100,7 @@ body.theme-dark .cartera-table thead th.active-sort {
     right: 0;
     top: 0;
     bottom: 0;
-    width: min(320px, 92vw);
+    width: min(390px, 94vw);
     z-index: 20;
     box-shadow: -8px 0 28px rgba(0, 0, 0, 0.3);
   }

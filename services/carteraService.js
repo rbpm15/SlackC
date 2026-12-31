@@ -211,6 +211,8 @@ async function importarExcelCartera({ buffer, filePath, filename = '', carteraFo
           { seguimientoCobranza: true },
           { notasSeguimiento: { $nin: ['', null] } },
           { 'estadoCuenta.url': { $nin: ['', null] } },
+          { 'historialNotas.0': { $exists: true } },
+          { 'historialEstadosCuenta.0': { $exists: true } },
         ],
       },
       {
@@ -225,6 +227,8 @@ async function importarExcelCartera({ buffer, filePath, filename = '', carteraFo
         seguimientoCobranza: 1,
         notasSeguimiento: 1,
         estadoCuenta: 1,
+        historialNotas: 1,
+        historialEstadosCuenta: 1,
       }
     ).lean(),
     CarteraAsignacion.find({ cartera }).lean(),
@@ -245,7 +249,9 @@ async function importarExcelCartera({ buffer, filePath, filename = '', carteraFo
       doc.colorFila ||
       doc.seguimientoCobranza ||
       doc.notasSeguimiento ||
-      (doc.estadoCuenta && doc.estadoCuenta.url)
+      (doc.estadoCuenta && doc.estadoCuenta.url) ||
+      (Array.isArray(doc.historialNotas) && doc.historialNotas.length > 0) ||
+      (Array.isArray(doc.historialEstadosCuenta) && doc.historialEstadosCuenta.length > 0)
     ) {
       const info = {
         convenioTipo: doc.convenioTipo || '',
@@ -255,6 +261,8 @@ async function importarExcelCartera({ buffer, filePath, filename = '', carteraFo
         seguimientoCobranza: Boolean(doc.seguimientoCobranza),
         notasSeguimiento: doc.notasSeguimiento || '',
         estadoCuenta: doc.estadoCuenta && doc.estadoCuenta.url ? doc.estadoCuenta : undefined,
+        historialNotas: Array.isArray(doc.historialNotas) ? doc.historialNotas : [],
+        historialEstadosCuenta: Array.isArray(doc.historialEstadosCuenta) ? doc.historialEstadosCuenta : [],
       };
       asignacionMap.set(`${sNorm}||${pNorm}`, info);
       if (pNorm) asignacionMap.set(`P::${pNorm}`, info);
@@ -271,6 +279,8 @@ async function importarExcelCartera({ buffer, filePath, filename = '', carteraFo
       seguimientoCobranza: Boolean(asig.seguimientoCobranza),
       notasSeguimiento: asig.notasSeguimiento || '',
       estadoCuenta: asig.estadoCuenta && asig.estadoCuenta.url ? asig.estadoCuenta : undefined,
+      historialNotas: Array.isArray(asig.historialNotas) ? asig.historialNotas : [],
+      historialEstadosCuenta: Array.isArray(asig.historialEstadosCuenta) ? asig.historialEstadosCuenta : [],
     };
     asignacionMap.set(`${asig.socioNorm}||${asig.prestamoNorm}`, info);
     if (asig.prestamoNorm) asignacionMap.set(`P::${asig.prestamoNorm}`, info);
@@ -366,6 +376,9 @@ async function importarExcelCartera({ buffer, filePath, filename = '', carteraFo
         asigPrev && asigPrev.estadoCuenta && asigPrev.estadoCuenta.url
           ? asigPrev.estadoCuenta
           : { url: '', nombre: '', mimetype: '', tamano: 0, fechaSubida: null },
+      historialNotas: asigPrev && Array.isArray(asigPrev.historialNotas) ? asigPrev.historialNotas : [],
+      historialEstadosCuenta:
+        asigPrev && Array.isArray(asigPrev.historialEstadosCuenta) ? asigPrev.historialEstadosCuenta : [],
     });
   }
 

@@ -59,6 +59,22 @@ const CarteraAsignacionSchema = new mongoose.Schema(
       tamano: { type: Number, default: 0 },
       fechaSubida: { type: Date, default: null },
     },
+    historialNotas: [
+      {
+        texto: { type: String, required: true, trim: true },
+        fecha: { type: Date, default: Date.now },
+        usuario: { type: String, default: '' },
+      },
+    ],
+    historialEstadosCuenta: [
+      {
+        url: { type: String, required: true },
+        nombre: { type: String, default: '' },
+        mimetype: { type: String, default: '' },
+        tamano: { type: Number, default: 0 },
+        fechaSubida: { type: Date, default: Date.now },
+      },
+    ],
   },
   {
     timestamps: true,

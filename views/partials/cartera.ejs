@@ -191,30 +191,37 @@
         </div>
 
         <div class="cartera-detail-body">
-          <!-- Sección exclusiva de la pestaña Seguimiento Cobranza: Notas y Estado de Cuenta -->
+          <!-- Sección exclusiva de la pestaña Seguimiento Cobranza: Historial de Notas y Estados de Cuenta -->
           <div id="detSeguimientoBox" class="det-seguimiento-box" style="display:none;">
-            <label for="detNotasSeguimiento">Notas de seguimiento:</label>
-            <textarea id="detNotasSeguimiento" class="det-notas-input" rows="3"
-              placeholder="Escribe acuerdos, llamadas o notas de cobranza..."></textarea>
-            <button type="button" class="cartera-btn-primary" id="btnSaveNotasSeguimiento"
-              style="width:100%; margin-top:6px;">
-              Guardar Nota
-            </button>
-            <div id="detSeguimientoFeedback" class="det-conv-feedback"></div>
-
-            <div class="det-estado-cuenta-wrap">
-              <span>Estado de cuenta:</span>
-              <div id="detEstadoCuentaPreview" class="det-file-preview" style="display:none;"></div>
-              <input type="file" id="detEstadoCuentaFile" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.doc,.docx,.txt"
-                style="display:none;" />
-              <button type="button" class="cartera-btn-secondary det-upload-ec-btn" id="btnUploadEstadoCuenta">
-                📎 Adjuntar estado de cuenta
+            <div class="det-seg-header">
+              <div class="det-seg-title">📁 Seguimiento Cobranza</div>
+              <button type="button" class="det-salir-seg-btn" id="btnSalirSeguimiento">
+                Salir de seguimiento
               </button>
             </div>
 
-            <button type="button" class="det-salir-seg-btn" id="btnSalirSeguimiento">
-              Sacar de Seguimiento Cobranza
-            </button>
+            <div class="det-seg-section">
+              <label for="detNotasSeguimiento">Nueva nota de seguimiento</label>
+              <textarea id="detNotasSeguimiento" class="det-notas-input" rows="2"
+                placeholder="Escribe acuerdos, llamadas o notas de cobranza..."></textarea>
+              <button type="button" class="cartera-btn-primary det-save-btn" id="btnSaveNotasSeguimiento">
+                + Agregar Nota
+              </button>
+              <div id="detSeguimientoFeedback" class="det-conv-feedback"></div>
+              <div id="detNotasHistorial" class="det-history-list"></div>
+            </div>
+
+            <div class="det-seg-section">
+              <div class="det-seg-subhdr">
+                <span>Estados de cuenta adjuntos</span>
+                <button type="button" class="cartera-btn-secondary det-upload-ec-btn" id="btnUploadEstadoCuenta">
+                  📎 Adjuntar archivo
+                </button>
+              </div>
+              <input type="file" id="detEstadoCuentaFile" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.doc,.docx,.txt"
+                style="display:none;" />
+              <div id="detEstadoCuentaPreview" class="det-history-list"></div>
+            </div>
           </div>
 
           <!-- Sección: Agregar a Lista por Convenio -->

@@ -367,37 +367,67 @@ async function scanEsclByIp({ ip, dpi = 200, mode = 'Color', destPath }) {
     req.end();
   });
 
-  const jobPath = jobLocation.startsWith('http') ? new URL(jobLocation).pathname : jobLocation;
-  const docPath = `${jobPath.replace(/\/$/, '')}/NextDocument`;
+  const rawJobPath = jobLocation.startsWith('http') ? new URL(jobLocation).pathname : jobLocation;
+  const cleanJobPath = rawJobPath.replace(/\/$/, '');
+  const docPath = `${cleanJobPath}/NextDocument`;
 
-  await new Promise((resolve, reject) => {
-    const req = mod.request(
-      {
-        hostname: cleanIp,
-        port: cap.port,
-        path: docPath,
-        method: 'GET',
-        timeout: 60000,
-        rejectUnauthorized: false,
-      },
-      (res) => {
-        if (res.statusCode < 200 || res.statusCode >= 300) {
+  const closeEsclJob = () =>
+    new Promise((resolve) => {
+      const req = mod.request(
+        {
+          hostname: cleanIp,
+          port: cap.port,
+          path: cleanJobPath,
+          method: 'DELETE',
+          timeout: 3000,
+          rejectUnauthorized: false,
+        },
+        (res) => {
           res.resume();
-          return reject(new Error(`No se pudo descargar la imagen escaneada (HTTP ${res.statusCode}).`));
+          resolve();
         }
-        const out = fs.createWriteStream(destPath);
-        res.pipe(out);
-        out.on('finish', () => out.close(resolve));
-        out.on('error', reject);
-      }
-    );
-    req.on('error', reject);
-    req.on('timeout', () => {
-      req.destroy();
-      reject(new Error('Tiempo de espera agotado descargando el escaneo.'));
+      );
+      req.on('error', () => resolve());
+      req.on('timeout', () => {
+        req.destroy();
+        resolve();
+      });
+      req.end();
     });
-    req.end();
-  });
+
+  try {
+    await new Promise((resolve, reject) => {
+      const req = mod.request(
+        {
+          hostname: cleanIp,
+          port: cap.port,
+          path: docPath,
+          method: 'GET',
+          timeout: 60000,
+          rejectUnauthorized: false,
+        },
+        (res) => {
+          if (res.statusCode < 200 || res.statusCode >= 300) {
+            res.resume();
+            return reject(new Error(`No se pudo descargar la imagen escaneada (HTTP ${res.statusCode}).`));
+          }
+          const out = fs.createWriteStream(destPath);
+          res.pipe(out);
+          out.on('finish', () => out.close(resolve));
+          out.on('error', reject);
+        }
+      );
+      req.on('error', reject);
+      req.on('timeout', () => {
+        req.destroy();
+        reject(new Error('Tiempo de espera agotado descargando el escaneo.'));
+      });
+      req.end();
+    });
+  } finally {
+    // Cerrar explícitamente el trabajo eSCL para que la pantalla de la impresora vuelva a "Listo"
+    await closeEsclJob();
+  }
 
   return destPath;
 }

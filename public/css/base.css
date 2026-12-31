@@ -40,7 +40,7 @@
 
   /* Sidebar width */
   --sidebar-w:         240px;
-  --agenda-w:          340px;
+  --agenda-w:          375px;
 }
 
 body.theme-dark {
@@ -173,7 +173,7 @@ input:checked + .n8n-slider:before {
 /* Ventana compacta / Tablet (< 992px): oculta canales en drawer, mantiene Chat + Calendario lado a lado */
 @media (max-width: 992px) {
   :root {
-    --agenda-w: 300px;
+    --agenda-w: 325px;
   }
 
   .sidebar-toggle-btn {

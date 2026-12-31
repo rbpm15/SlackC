@@ -274,6 +274,10 @@
         if (detConvenioCard) {
           detConvenioCard.style.display = state.convenio === 'SEGUIMIENTO' ? 'none' : 'flex';
         }
+        const badgeEl = document.getElementById('detCarteraBadge');
+        if (badgeEl) {
+          badgeEl.style.display = state.convenio === 'SEGUIMIENTO' ? 'none' : 'inline-block';
+        }
         cargarCartera();
       });
     });
@@ -1076,6 +1080,48 @@
       });
     }
 
+    function abrirVisorDocumentoCompleto(url, nombre, mimetype = '') {
+      const modalVisor = document.getElementById('carteraDocViewerModal');
+      const titleEl = document.getElementById('docViewerTitle');
+      const bodyEl = document.getElementById('docViewerBody');
+      const dlEl = document.getElementById('docViewerDownload');
+      const tabEl = document.getElementById('docViewerOpenTab');
+      if (!modalVisor || !bodyEl) {
+        window.open(url, '_blank', 'noopener');
+        return;
+      }
+      if (titleEl) titleEl.textContent = nombre || 'Documento';
+      if (dlEl) {
+        dlEl.href = url;
+        dlEl.setAttribute('download', nombre || 'documento');
+      }
+      if (tabEl) tabEl.href = url;
+
+      const isImage = /^image\//i.test(mimetype) || /\.(png|jpe?g|webp|gif|bmp)$/i.test(url);
+      const isPdf = /pdf$/i.test(mimetype) || /\.pdf$/i.test(url);
+
+      if (isImage) {
+        bodyEl.innerHTML = `<img src="${escapeHtml(url)}" alt="${escapeHtml(nombre || 'Documento')}" />`;
+      } else if (isPdf) {
+        bodyEl.innerHTML = `<iframe src="${escapeHtml(url)}" title="${escapeHtml(nombre || 'Documento')}"></iframe>`;
+      } else {
+        bodyEl.innerHTML = `
+          <div style="text-align:center;color:#F8FAFC;display:flex;flex-direction:column;gap:12px;align-items:center;">
+            <p style="font-size:15px;">Vista previa no disponible para este formato (${escapeHtml(nombre || 'Archivo')}).</p>
+            <a href="${escapeHtml(url)}" class="cartera-btn-primary" download="${escapeHtml(nombre || 'archivo')}" style="text-decoration:none;">Descargar archivo</a>
+          </div>
+        `;
+      }
+      modalVisor.style.display = 'flex';
+    }
+
+    document.getElementById('btnCloseDocViewer')?.addEventListener('click', () => {
+      const modalVisor = document.getElementById('carteraDocViewerModal');
+      const bodyEl = document.getElementById('docViewerBody');
+      if (modalVisor) modalVisor.style.display = 'none';
+      if (bodyEl) bodyEl.innerHTML = '';
+    });
+
     function renderEstadoCuentaPreview(it) {
       if (!detEstadoCuentaPreview) return;
       let archivos = Array.isArray(it && it.historialEstadosCuenta) ? [...it.historialEstadosCuenta] : [];
@@ -1086,14 +1132,14 @@
         detEstadoCuentaPreview.innerHTML = '<div class="det-history-empty">Sin archivos adjuntos.</div>';
         return;
       }
-      detEstadoCuentaPreview.innerHTML = archivos.map(ec => {
+      detEstadoCuentaPreview.innerHTML = archivos.map((ec, idx) => {
         const fechaTxt = formatFechaHora(ec.fechaSubida);
         const svgDoc = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;vertical-align:-2px;margin-right:4px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>';
         const svgDel = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
         return `
           <div class="det-file-preview">
             <div class="det-file-info">
-              <a href="${escapeHtml(ec.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(ec.nombre || 'Estado de cuenta')}">
+              <a href="${escapeHtml(ec.url)}" class="det-file-open-link" data-idx="${idx}" title="${escapeHtml(ec.nombre || 'Estado de cuenta')}">
                 ${svgDoc}${escapeHtml(ec.nombre || 'Estado de cuenta')}
               </a>
               ${fechaTxt ? `<span class="det-file-date">${escapeHtml(fechaTxt)}</span>` : ''}
@@ -1104,6 +1150,16 @@
           </div>
         `;
       }).join('');
+
+      detEstadoCuentaPreview.querySelectorAll('.det-file-open-link').forEach(link => {
+        link.addEventListener('click', (e) => {
+          e.preventDefault();
+          const ec = archivos[Number(link.dataset.idx)];
+          if (ec && ec.url) {
+            abrirVisorDocumentoCompleto(ec.url, ec.nombre, ec.mimetype);
+          }
+        });
+      });
 
       detEstadoCuentaPreview.querySelectorAll('[data-del-archivo]').forEach(btn => {
         btn.addEventListener('click', async () => {
@@ -1158,6 +1214,7 @@
       const badge = document.getElementById('detCarteraBadge');
       badge.textContent = it.cartera;
       badge.className = `cartera-badge-so ${it.cartera === 'SO1' ? 'so1' : 'so2'}`;
+      badge.style.display = state.convenio === 'SEGUIMIENTO' ? 'none' : 'inline-block';
 
       document.getElementById('detNombre').textContent = it.nombre || '(Sin nombre)';
       document.getElementById('detSocioPrestamo').textContent = `Socio: ${it.socio}  ·  Préstamo: ${it.prestamo}`;
